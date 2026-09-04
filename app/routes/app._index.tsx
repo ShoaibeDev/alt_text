@@ -168,6 +168,24 @@ export default function Dashboard() {
         )}
       </Card>
 
+      <div className="app-benefits-grid" aria-label="Altloom AI benefits">
+        <article className="app-benefit-card">
+          <div className="app-benefit-card__icon"><s-icon type="globe" /></div>
+          <h2>80+ languages</h2>
+          <p>Generate natural alt text in the language your storefront and customers use.</p>
+        </article>
+        <article className="app-benefit-card">
+          <div className="app-benefit-card__icon"><s-icon type="bolt" /></div>
+          <h2>Generate in bulk</h2>
+          <p>Select multiple product images, create their alt text together, and review the results.</p>
+        </article>
+        <article className="app-benefit-card">
+          <div className="app-benefit-card__icon"><s-icon type="check-circle" /></div>
+          <h2>Consistent brand voice</h2>
+          <p>Apply your preferred tone, target keywords, and forbidden words to every generation.</p>
+        </article>
+      </div>
+
 
       <s-modal id="resync-modal" heading="Resync Product Images">
         <s-choice-list

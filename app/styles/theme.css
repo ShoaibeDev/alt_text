@@ -223,29 +223,6 @@
   margin-bottom: 1.5rem;
 }
 
-.app-dash-header__brand {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-bottom: 1.25rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid #e4e6ee;
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--color-black);
-}
-
-.app-dash-header__brand-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--color-accent);
-  color: var(--color-white);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .app-dash-header__row {
   display: flex;
   flex-wrap: wrap;
@@ -605,6 +582,54 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 1rem;
+}
+
+.app-benefits-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.app-benefit-card {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid #e4e6ee;
+  border-radius: 14px;
+  background: var(--color-white);
+  box-shadow: 0 1px 2px rgba(91, 33, 182, 0.04), 0 8px 24px rgba(91, 33, 182, 0.05);
+}
+
+.app-benefit-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 0.9rem;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #f1ebff, #fff0f8);
+  color: var(--color-accent-dark);
+}
+
+.app-benefit-card h2 {
+  margin: 0 0 0.35rem;
+  color: var(--color-black);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.app-benefit-card p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 760px) {
+  .app-benefits-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .app-metric-tile {

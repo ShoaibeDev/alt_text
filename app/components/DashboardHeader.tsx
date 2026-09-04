@@ -9,12 +9,6 @@ type DashboardHeaderProps = {
 export function DashboardHeader({ greeting, subtitle, actions }: DashboardHeaderProps) {
   return (
     <div className="app-dash-header">
-      <div className="app-dash-header__brand">
-        <div className="app-dash-header__brand-icon">
-          <s-icon type="image-alt" />
-        </div>
-        <span>PixelAlt AI</span>
-      </div>
       <div className="app-dash-header__row">
         <div>
           <h1 className="app-dash-header__greeting">{greeting}</h1>
