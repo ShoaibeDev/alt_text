@@ -9,7 +9,7 @@ import { DashboardHeader } from "../components/DashboardHeader";
 import { GettingStarted } from "../components/GettingStarted";
 import { useToast } from "../components/Toast";
 import { useFetcherToast } from "../hooks/useFetcherToast";
-import { Choice } from "../components/PolarisChoice";
+import { ResyncOptions } from "../components/ResyncOptions";
 import prisma from "../db.server";
 import { syncProductImages, syncOtherImages } from "../lib/sync-images.server";
 import { getAppSettings } from "../lib/settings.server";
@@ -188,19 +188,7 @@ export default function Dashboard() {
 
 
       <s-modal id="resync-modal" heading="Resync Product Images">
-        <s-choice-list
-          label="Choose which product status you want to resync"
-          name="resyncStatus"
-          values={[resyncStatus]}
-          onChange={(event: Event) => {
-            const value = (event.target as HTMLElement & { values: string[] }).values[0];
-            setResyncStatus(value as "active" | "draft" | "all");
-          }}
-        >
-          <Choice value="active" details="Resync images from active products">Active products only</Choice>
-          <Choice value="draft" details="Resync images from draft products">Draft products only</Choice>
-          <Choice value="all" details="Resync images from all products">All products</Choice>
-        </s-choice-list>
+        <ResyncOptions value={resyncStatus} onChange={setResyncStatus} />
         <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
           <s-button command="--hide" commandFor="resync-modal" variant="secondary">Cancel</s-button>
           <s-button command="--hide" commandFor="resync-modal" variant="primary" onClick={startSync}>Resync</s-button>

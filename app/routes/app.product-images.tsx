@@ -1,6 +1,6 @@
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { useState } from "react";
-import { Form, useFetcher, useLoaderData } from "react-router";
+import { useFetcher, useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppButton } from "../components/AppButton";
@@ -8,9 +8,9 @@ import { Card, StatTile } from "../components/Card";
 import { PageHeader } from "../components/PageHeader";
 import { Pagination } from "../components/Pagination";
 import { StatusBadge } from "../components/StatusBadge";
-import { Choice } from "../components/PolarisChoice";
 import { EmptyState } from "../components/EmptyState";
 import { GenerateModePicker } from "../components/GenerateModePicker";
+import { ResyncOptions } from "../components/ResyncOptions";
 import { useToast } from "../components/Toast";
 import { useFetcherToast } from "../hooks/useFetcherToast";
 import prisma from "../db.server";
@@ -48,7 +48,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   const storedImages = await prisma.productImage.findMany({
     where,
-    orderBy: { updatedAt: "desc" },
+    // Stable sort: cuids are creation-ordered, so editing an image's alt text
+    // doesn't reshuffle it to the top of the list the way updatedAt would.
+    orderBy: { id: "desc" },
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
   });
@@ -250,19 +252,20 @@ export default function ProductImages() {
   }>();
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingImage, setEditingImage] = useState<{ id: string; title: string; altText: string } | null>(null);
+  const editFetcher = useFetcher<{ succeeded: boolean }>();
   const [resyncStatus, setResyncStatus] = useState<"active" | "draft" | "all">("active");
   const [pendingGenerateIds, setPendingGenerateIds] = useState<string[]>([]);
   const [generateMode, setGenerateMode] = useState<"ai" | "template">(canGenerateAi ? "ai" : "template");
   const [altTemplate, setAltTemplate] = useState("{{title}} — {{vendor}}");
   const [generationSubmitted, setGenerationSubmitted] = useState(false);
-  const editingImage = images.find((image) => image.id === editingId);
 
   const outOfCredits = billing.creditBalance <= 0;
   const isSyncing = syncFetcher.state !== "idle";
   const isGenerating = generateFetcher.state !== "idle";
 
   useFetcherToast(syncFetcher, (data) => `Resync complete — ${data.synced} images synced.`);
+  useFetcherToast(editFetcher, (data) => data.succeeded ? "Alt text updated." : "Could not save the alt text. Try again.");
   useFetcherToast(generateFetcher, ({ queued, skipped, error }) => error
     ?? `${queued} image${queued === 1 ? "" : "s"} generating in the background${skipped > 0 ? ` · ${skipped} skipped` : ""}.`,
   );
@@ -451,7 +454,9 @@ export default function ProductImages() {
                           variant="secondary"
                           command="--show"
                           commandFor="edit-alt-text-modal"
-                          onClick={() => setEditingId(image.id)}
+                          onClick={() => {
+                            setEditingImage({ id: image.id, title: image.productTitle, altText: image.altText ?? "" });
+                          }}
                         >
                           Edit
                         </AppButton>
@@ -480,32 +485,40 @@ export default function ProductImages() {
 
       <s-modal id="edit-alt-text-modal" heading="Edit Alt Text">
         {editingImage ? (
-          <Form method="post" onSubmit={() => setEditingId(null)}>
-            <input type="hidden" name="intent" value="save-edit" />
-            <input type="hidden" name="imageId" value={editingImage.id} />
-            <s-text-field label="Alt Text" name="altText" value={editingImage.altText ?? ""} />
+          <div key={editingImage.id}>
+            <s-paragraph>{editingImage.title}</s-paragraph>
+            <s-text-field
+              label="Alt Text"
+              value={editingImage.altText}
+              onInput={(event) => {
+                const altText = event.currentTarget.value;
+                setEditingImage((current) => (current ? { ...current, altText } : current));
+              }}
+            />
             <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
-              <s-button command="--hide" commandFor="edit-alt-text-modal" variant="secondary">Cancel</s-button>
-              <AppButton type="submit" command="--hide" commandFor="edit-alt-text-modal" variant="primary">Save</AppButton>
+              <s-button command="--hide" commandFor="edit-alt-text-modal" variant="secondary" onClick={() => setEditingImage(null)}>Cancel</s-button>
+              <s-button
+                command="--hide"
+                commandFor="edit-alt-text-modal"
+                variant="primary"
+                onClick={() => {
+                  const formData = new FormData();
+                  formData.set("intent", "save-edit");
+                  formData.set("imageId", editingImage.id);
+                  formData.set("altText", editingImage.altText);
+                  editFetcher.submit(formData, { method: "post" });
+                  setEditingImage(null);
+                }}
+              >
+                Save
+              </s-button>
             </div>
-          </Form>
+          </div>
         ) : null}
       </s-modal>
 
       <s-modal id="resync-modal" heading="Resync Product Images">
-        <s-choice-list
-          label="Choose which product status you want to resync"
-          name="resyncStatus"
-          values={[resyncStatus]}
-          onChange={(event: Event) => {
-            const value = (event.target as HTMLElement & { values: string[] }).values[0];
-            setResyncStatus(value as "active" | "draft" | "all");
-          }}
-        >
-          <Choice value="active" details="Resync images from active products">Active products only</Choice>
-          <Choice value="draft" details="Resync images from draft products">Draft products only</Choice>
-          <Choice value="all" details="Resync images from all products">All products</Choice>
-        </s-choice-list>
+        <ResyncOptions value={resyncStatus} onChange={setResyncStatus} />
         <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
           <s-button command="--hide" commandFor="resync-modal" variant="secondary">Cancel</s-button>
           <s-button command="--hide" commandFor="resync-modal" variant="primary" onClick={startResync}>Resync</s-button>
