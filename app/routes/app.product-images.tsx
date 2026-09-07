@@ -1,6 +1,6 @@
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { useState } from "react";
-import { Form, useFetcher, useLoaderData } from "react-router";
+import { useFetcher, useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppButton } from "../components/AppButton";
@@ -8,9 +8,9 @@ import { Card, StatTile } from "../components/Card";
 import { PageHeader } from "../components/PageHeader";
 import { Pagination } from "../components/Pagination";
 import { StatusBadge } from "../components/StatusBadge";
-import { Choice } from "../components/PolarisChoice";
 import { EmptyState } from "../components/EmptyState";
 import { GenerateModePicker } from "../components/GenerateModePicker";
+import { ResyncOptions } from "../components/ResyncOptions";
 import { useToast } from "../components/Toast";
 import { useFetcherToast } from "../hooks/useFetcherToast";
 import prisma from "../db.server";
@@ -23,30 +23,9 @@ import { getAppSettings, resolveAiConfig } from "../lib/settings.server";
 import { getBillingAccount, hasCredits, deductCredit, canUseCustomAi } from "../lib/billing.server";
 import { createJob, completeJob } from "../lib/job-history.server";
 import { claimProductImageForAutomation, markProductImageFailedIfIncomplete } from "../lib/product-image-status.server";
+import { enqueueAltTextGeneration } from "../lib/enqueue-alt-text.server";
 
 const PAGE_SIZE = 10;
-const BULK_GENERATION_CONCURRENCY = 3;
-
-async function mapWithConcurrency<T, R>(
-  items: T[],
-  concurrency: number,
-  worker: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let nextIndex = 0;
-
-  async function runWorker() {
-    while (nextIndex < items.length) {
-      const index = nextIndex++;
-      results[index] = await worker(items[index]);
-    }
-  }
-
-  await Promise.all(
-    Array.from({ length: Math.min(concurrency, items.length) }, () => runWorker()),
-  );
-  return results;
-}
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -69,7 +48,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   const storedImages = await prisma.productImage.findMany({
     where,
-    orderBy: { updatedAt: "desc" },
+    // Stable sort: cuids are creation-ordered, so editing an image's alt text
+    // doesn't reshuffle it to the top of the list the way updatedAt would.
+    orderBy: { id: "desc" },
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
   });
@@ -243,65 +224,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           ? "Add your own AI API key in Settings before generating."
           : null;
       if (error) {
-        return { succeeded: 0, failed: ids.length, results: ids.map((id) => ({ id, imageUrl: "", productTitle: "Selected image", succeeded: false, error })) };
+        return { jobId: null, queued: 0, skipped: ids.length, error };
       }
     }
-    const job = await createJob(shop, "ai_generate", ids.length);
-    const billing = mode === "ai" ? await getBillingAccount(shop) : null;
-    const processableIds = mode === "ai" ? ids.slice(0, billing?.creditBalance ?? 0) : ids;
-    const skippedIds = ids.slice(processableIds.length);
-
-    const results = await mapWithConcurrency(processableIds, BULK_GENERATION_CONCURRENCY, async (imageId) => {
-      const image = await prisma.productImage.findUnique({ where: { id: imageId } });
-      if (!image || image.shop !== shop) {
-        return { id: imageId, imageUrl: "", productTitle: "Unknown image", succeeded: false, error: "Image was not found." };
-      }
-      const genResult = await generateForImage(shop, imageId, mode, template);
-      if (genResult.succeeded && genResult.altText) {
-        const mutation = await updateProductImageAltText(admin, image.shopifyProductId, image.shopifyImageId, genResult.altText);
-        if (mutation.succeeded) {
-          if (mode === "ai") await deductCredit(shop);
-          await prisma.productImage.update({
-            where: { id: imageId },
-            data: { altText: genResult.altText, status: "completed" },
-          });
-          return { id: image.id, imageUrl: image.imageUrl, productTitle: image.productTitle, altText: genResult.altText, succeeded: true };
-        }
-        await markProductImageFailedIfIncomplete(shop, imageId);
-        return {
-          id: image.id,
-          imageUrl: image.imageUrl,
-          productTitle: image.productTitle,
-          succeeded: false,
-          error: mutation.userErrors[0]?.message ?? "Shopify could not save the alt text.",
-        };
-      }
-
-      return {
-        id: image.id,
-        imageUrl: image.imageUrl,
-        productTitle: image.productTitle,
-        succeeded: false,
-        error: genResult.outOfCredits ? "Not enough credits." : genResult.accessDenied ? "AI generation requires a Growth or Scale plan." : genResult.missingApiKey ? "Add your own AI API key in Settings." : "AI generation failed. Check your provider key and server log.",
-      };
+    return enqueueAltTextGeneration({
+      shop,
+      imageType: "product",
+      imageIds: ids,
+      mode,
+      template,
     });
-
-    for (const imageId of skippedIds) {
-      const image = await prisma.productImage.findFirst({ where: { id: imageId, shop } });
-      results.push({
-        id: imageId,
-        imageUrl: image?.imageUrl ?? "",
-        productTitle: image?.productTitle ?? "Unknown image",
-        succeeded: false,
-        error: "Not enough credits.",
-      });
-    }
-
-    const succeeded = results.filter((result) => result.succeeded).length;
-    const failed = results.length - succeeded;
-
-    await completeJob(job.id, { imagesSucceeded: succeeded, imagesFailed: failed, creditsUsed: mode === "ai" ? succeeded : 0 });
-    return { succeeded, failed, results };
   }
 
   return null;
@@ -313,29 +245,29 @@ export default function ProductImages() {
 
   const syncFetcher = useFetcher<{ synced: number }>();
   const generateFetcher = useFetcher<{
-    succeeded: number;
-    failed: number;
-    results: { id: string; imageUrl: string; productTitle: string; altText?: string; succeeded: boolean; error?: string }[];
+    jobId: string | null;
+    queued: number;
+    skipped: number;
+    error?: string;
   }>();
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingImage, setEditingImage] = useState<{ id: string; title: string; altText: string } | null>(null);
+  const editFetcher = useFetcher<{ succeeded: boolean }>();
   const [resyncStatus, setResyncStatus] = useState<"active" | "draft" | "all">("active");
   const [pendingGenerateIds, setPendingGenerateIds] = useState<string[]>([]);
   const [generateMode, setGenerateMode] = useState<"ai" | "template">(canGenerateAi ? "ai" : "template");
   const [altTemplate, setAltTemplate] = useState("{{title}} — {{vendor}}");
   const [generationSubmitted, setGenerationSubmitted] = useState(false);
-  const editingImage = images.find((image) => image.id === editingId);
 
   const outOfCredits = billing.creditBalance <= 0;
   const isSyncing = syncFetcher.state !== "idle";
   const isGenerating = generateFetcher.state !== "idle";
 
   useFetcherToast(syncFetcher, (data) => `Resync complete — ${data.synced} images synced.`);
-  useFetcherToast(generateFetcher, ({ succeeded, failed }) =>
-    succeeded === 1 && failed === 0
-      ? "Alt tag generated."
-      : `Generated ${succeeded} alt tag${succeeded === 1 ? "" : "s"}${failed > 0 ? `, ${failed} failed` : ""}.`,
+  useFetcherToast(editFetcher, (data) => data.succeeded ? "Alt text updated." : "Could not save the alt text. Try again.");
+  useFetcherToast(generateFetcher, ({ queued, skipped, error }) => error
+    ?? `${queued} image${queued === 1 ? "" : "s"} generating in the background${skipped > 0 ? ` · ${skipped} skipped` : ""}.`,
   );
 
   const toggleSelected = (id: string) => {
@@ -400,9 +332,9 @@ export default function ProductImages() {
       ) : null}
 
       <div className="app-card-row" style={{ marginTop: "1.25rem", marginBottom: "1.25rem" }}>
-        <StatTile icon="images" label="Total images" value={String(allTotal)} />
-        <StatTile icon="check-circle" tone="success" label="With alt text" value={String(allWithAlt)} />
-        <StatTile icon="alert-triangle" tone={allMissing > 0 ? "warning" : "default"} label="Missing alt text" value={String(allMissing)} />
+        <StatTile icon="images" label="Total images" value={String(allTotal)} hint="Across all products" />
+        <StatTile icon="check-circle" tone="success" label="With alt text" value={String(allWithAlt)} progress={allTotal > 0 ? (allWithAlt / allTotal) * 100 : 0} />
+        <StatTile icon="alert-triangle" tone={allMissing > 0 ? "warning" : "success"} label="Missing alt text" value={String(allMissing)} hint={allMissing > 0 ? "Ready to generate" : "All images covered"} />
       </div>
 
       <Card>
@@ -522,7 +454,9 @@ export default function ProductImages() {
                           variant="secondary"
                           command="--show"
                           commandFor="edit-alt-text-modal"
-                          onClick={() => setEditingId(image.id)}
+                          onClick={() => {
+                            setEditingImage({ id: image.id, title: image.productTitle, altText: image.altText ?? "" });
+                          }}
                         >
                           Edit
                         </AppButton>
@@ -551,32 +485,40 @@ export default function ProductImages() {
 
       <s-modal id="edit-alt-text-modal" heading="Edit Alt Text">
         {editingImage ? (
-          <Form method="post" onSubmit={() => setEditingId(null)}>
-            <input type="hidden" name="intent" value="save-edit" />
-            <input type="hidden" name="imageId" value={editingImage.id} />
-            <s-text-field label="Alt Text" name="altText" value={editingImage.altText ?? ""} />
+          <div key={editingImage.id}>
+            <s-paragraph>{editingImage.title}</s-paragraph>
+            <s-text-field
+              label="Alt Text"
+              value={editingImage.altText}
+              onInput={(event) => {
+                const altText = event.currentTarget.value;
+                setEditingImage((current) => (current ? { ...current, altText } : current));
+              }}
+            />
             <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
-              <s-button command="--hide" commandFor="edit-alt-text-modal" variant="secondary">Cancel</s-button>
-              <AppButton type="submit" command="--hide" commandFor="edit-alt-text-modal" variant="primary">Save</AppButton>
+              <s-button command="--hide" commandFor="edit-alt-text-modal" variant="secondary" onClick={() => setEditingImage(null)}>Cancel</s-button>
+              <s-button
+                command="--hide"
+                commandFor="edit-alt-text-modal"
+                variant="primary"
+                onClick={() => {
+                  const formData = new FormData();
+                  formData.set("intent", "save-edit");
+                  formData.set("imageId", editingImage.id);
+                  formData.set("altText", editingImage.altText);
+                  editFetcher.submit(formData, { method: "post" });
+                  setEditingImage(null);
+                }}
+              >
+                Save
+              </s-button>
             </div>
-          </Form>
+          </div>
         ) : null}
       </s-modal>
 
       <s-modal id="resync-modal" heading="Resync Product Images">
-        <s-choice-list
-          label="Choose which product status you want to resync"
-          name="resyncStatus"
-          values={[resyncStatus]}
-          onChange={(event: Event) => {
-            const value = (event.target as HTMLElement & { values: string[] }).values[0];
-            setResyncStatus(value as "active" | "draft" | "all");
-          }}
-        >
-          <Choice value="active" details="Resync images from active products">Active products only</Choice>
-          <Choice value="draft" details="Resync images from draft products">Draft products only</Choice>
-          <Choice value="all" details="Resync images from all products">All products</Choice>
-        </s-choice-list>
+        <ResyncOptions value={resyncStatus} onChange={setResyncStatus} />
         <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
           <s-button command="--hide" commandFor="resync-modal" variant="secondary">Cancel</s-button>
           <s-button command="--hide" commandFor="resync-modal" variant="primary" onClick={startResync}>Resync</s-button>
@@ -590,31 +532,24 @@ export default function ProductImages() {
               <div className="app-generation-loading">
                 <span className="app-generation-loading__spinner" aria-hidden="true" />
                 <div>
-                  <p className="app-generation-loading__title">Generating alt text…</p>
-                  <p className="app-generation-loading__copy">Gemini is reviewing {pendingGenerateIds.length} image{pendingGenerateIds.length === 1 ? "" : "s"}. Keep this window open.</p>
+                  <p className="app-generation-loading__title">Starting generation…</p>
+                  <p className="app-generation-loading__copy">Creating durable background tasks for {pendingGenerateIds.length} image{pendingGenerateIds.length === 1 ? "" : "s"}.</p>
                 </div>
               </div>
             ) : (
               <>
-                <div className={`app-generation-result-banner${generateFetcher.data?.failed ? " app-generation-result-banner--warning" : ""}`}>
-                  {generateFetcher.data?.succeeded ?? 0} generated · {generateFetcher.data?.failed ?? 0} failed
+                <div className={`app-generation-result-banner${generateFetcher.data?.error ? " app-generation-result-banner--warning" : ""}`}>
+                  {generateFetcher.data?.error
+                    ?? `${generateFetcher.data?.queued ?? 0} image${generateFetcher.data?.queued === 1 ? "" : "s"} now generating in the background`}
                 </div>
-                <div className="app-generation-result-list">
-                  {(generateFetcher.data?.results ?? []).map((result) => (
-                    <div key={result.id} className="app-generation-result-card">
-                      {result.imageUrl ? <img src={result.imageUrl} alt="" className="app-generation-result-card__image" /> : null}
-                      <div className="app-generation-result-card__body">
-                        <p className="app-generation-result-card__product">{result.productTitle}</p>
-                        {result.succeeded ? (
-                          <p className="app-generation-result-card__alt">{result.altText}</p>
-                        ) : (
-                          <p className="app-generation-result-card__error">{result.error}</p>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end" }}>
+                {!generateFetcher.data?.error ? (
+                  <p className="app-generation-loading__copy">
+                    The worker will continue processing after this dialog closes. View Job History to follow the batch.
+                    {generateFetcher.data?.skipped ? ` ${generateFetcher.data.skipped} image${generateFetcher.data.skipped === 1 ? " was" : "s were"} skipped.` : ""}
+                  </p>
+                ) : null}
+                <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
+                  {generateFetcher.data?.jobId ? <AppButton href="/app/job-history" variant="secondary">View job history</AppButton> : null}
                   <s-button command="--hide" commandFor="generate-modal" variant="primary">Close</s-button>
                 </div>
               </>

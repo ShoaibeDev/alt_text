@@ -53,6 +53,7 @@ export function canUseBrandVoice(planTier: string): boolean {
   return planTier === "growth" || planTier === "scale";
 }
 
-export function canUseCustomAi(planTier: string): boolean {
-  return planTier === "growth" || planTier === "scale";
+export function canUseCustomAi(_planTier: string): boolean {
+  // Connecting a merchant's own AI provider key is available on every plan.
+  return true;
 }

@@ -49,7 +49,7 @@ export function GenerateModePicker({
         >
           <span className="app-generate-mode__recommended">Recommended</span>
           <span className="app-generate-mode__top"><span className="app-generate-mode__icon">✦</span><strong>AI generation</strong><span className="app-generate-mode__check">{mode === "ai" ? "✓" : ""}</span></span>
-          <span className="app-generate-mode__detail">{!canGenerateAi ? "Requires Growth or Scale and an API key" : outOfCredits ? "No credits available" : "Best quality — uses vision AI to describe each image"}</span>
+          <span className="app-generate-mode__detail">{!canGenerateAi ? "Add your AI key in Settings to enable AI generation" : outOfCredits ? "No credits available" : "Best quality — uses vision AI to describe each image"}</span>
         </button>
         <button
           type="button"
