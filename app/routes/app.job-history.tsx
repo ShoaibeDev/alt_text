@@ -75,9 +75,9 @@ export default function JobHistory() {
       />
 
       <div className="app-card-row" style={{ marginTop: "1.25rem", marginBottom: "1.25rem" }}>
-        <StatTile icon="chart-line" label="Jobs run" value={String(stats.jobsRun)} />
-        <StatTile icon="check-circle" tone="success" label="Success rate" value={`${stats.successRate}%`} />
-        <StatTile icon="images" label="Images processed" value={String(stats.imagesProcessed)} />
+        <StatTile icon="chart-line" label="Jobs run" value={String(stats.jobsRun)} hint="Syncs and generations" />
+        <StatTile icon="check-circle" tone="success" label="Success rate" value={`${stats.successRate}%`} progress={stats.successRate} />
+        <StatTile icon="images" label="Images processed" value={String(stats.imagesProcessed)} hint="Across all jobs" />
       </div>
 
       <Card>

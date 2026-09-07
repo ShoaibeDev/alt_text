@@ -23,30 +23,9 @@ import { getAppSettings, resolveAiConfig } from "../lib/settings.server";
 import { getBillingAccount, hasCredits, deductCredit, canUseCustomAi } from "../lib/billing.server";
 import { createJob, completeJob } from "../lib/job-history.server";
 import { claimProductImageForAutomation, markProductImageFailedIfIncomplete } from "../lib/product-image-status.server";
+import { enqueueAltTextGeneration } from "../lib/enqueue-alt-text.server";
 
 const PAGE_SIZE = 10;
-const BULK_GENERATION_CONCURRENCY = 3;
-
-async function mapWithConcurrency<T, R>(
-  items: T[],
-  concurrency: number,
-  worker: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let nextIndex = 0;
-
-  async function runWorker() {
-    while (nextIndex < items.length) {
-      const index = nextIndex++;
-      results[index] = await worker(items[index]);
-    }
-  }
-
-  await Promise.all(
-    Array.from({ length: Math.min(concurrency, items.length) }, () => runWorker()),
-  );
-  return results;
-}
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -243,65 +222,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           ? "Add your own AI API key in Settings before generating."
           : null;
       if (error) {
-        return { succeeded: 0, failed: ids.length, results: ids.map((id) => ({ id, imageUrl: "", productTitle: "Selected image", succeeded: false, error })) };
+        return { jobId: null, queued: 0, skipped: ids.length, error };
       }
     }
-    const job = await createJob(shop, "ai_generate", ids.length);
-    const billing = mode === "ai" ? await getBillingAccount(shop) : null;
-    const processableIds = mode === "ai" ? ids.slice(0, billing?.creditBalance ?? 0) : ids;
-    const skippedIds = ids.slice(processableIds.length);
-
-    const results = await mapWithConcurrency(processableIds, BULK_GENERATION_CONCURRENCY, async (imageId) => {
-      const image = await prisma.productImage.findUnique({ where: { id: imageId } });
-      if (!image || image.shop !== shop) {
-        return { id: imageId, imageUrl: "", productTitle: "Unknown image", succeeded: false, error: "Image was not found." };
-      }
-      const genResult = await generateForImage(shop, imageId, mode, template);
-      if (genResult.succeeded && genResult.altText) {
-        const mutation = await updateProductImageAltText(admin, image.shopifyProductId, image.shopifyImageId, genResult.altText);
-        if (mutation.succeeded) {
-          if (mode === "ai") await deductCredit(shop);
-          await prisma.productImage.update({
-            where: { id: imageId },
-            data: { altText: genResult.altText, status: "completed" },
-          });
-          return { id: image.id, imageUrl: image.imageUrl, productTitle: image.productTitle, altText: genResult.altText, succeeded: true };
-        }
-        await markProductImageFailedIfIncomplete(shop, imageId);
-        return {
-          id: image.id,
-          imageUrl: image.imageUrl,
-          productTitle: image.productTitle,
-          succeeded: false,
-          error: mutation.userErrors[0]?.message ?? "Shopify could not save the alt text.",
-        };
-      }
-
-      return {
-        id: image.id,
-        imageUrl: image.imageUrl,
-        productTitle: image.productTitle,
-        succeeded: false,
-        error: genResult.outOfCredits ? "Not enough credits." : genResult.accessDenied ? "AI generation requires a Growth or Scale plan." : genResult.missingApiKey ? "Add your own AI API key in Settings." : "AI generation failed. Check your provider key and server log.",
-      };
+    return enqueueAltTextGeneration({
+      shop,
+      imageType: "product",
+      imageIds: ids,
+      mode,
+      template,
     });
-
-    for (const imageId of skippedIds) {
-      const image = await prisma.productImage.findFirst({ where: { id: imageId, shop } });
-      results.push({
-        id: imageId,
-        imageUrl: image?.imageUrl ?? "",
-        productTitle: image?.productTitle ?? "Unknown image",
-        succeeded: false,
-        error: "Not enough credits.",
-      });
-    }
-
-    const succeeded = results.filter((result) => result.succeeded).length;
-    const failed = results.length - succeeded;
-
-    await completeJob(job.id, { imagesSucceeded: succeeded, imagesFailed: failed, creditsUsed: mode === "ai" ? succeeded : 0 });
-    return { succeeded, failed, results };
   }
 
   return null;
@@ -313,9 +243,10 @@ export default function ProductImages() {
 
   const syncFetcher = useFetcher<{ synced: number }>();
   const generateFetcher = useFetcher<{
-    succeeded: number;
-    failed: number;
-    results: { id: string; imageUrl: string; productTitle: string; altText?: string; succeeded: boolean; error?: string }[];
+    jobId: string | null;
+    queued: number;
+    skipped: number;
+    error?: string;
   }>();
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -332,10 +263,8 @@ export default function ProductImages() {
   const isGenerating = generateFetcher.state !== "idle";
 
   useFetcherToast(syncFetcher, (data) => `Resync complete — ${data.synced} images synced.`);
-  useFetcherToast(generateFetcher, ({ succeeded, failed }) =>
-    succeeded === 1 && failed === 0
-      ? "Alt tag generated."
-      : `Generated ${succeeded} alt tag${succeeded === 1 ? "" : "s"}${failed > 0 ? `, ${failed} failed` : ""}.`,
+  useFetcherToast(generateFetcher, ({ queued, skipped, error }) => error
+    ?? `${queued} image${queued === 1 ? "" : "s"} generating in the background${skipped > 0 ? ` · ${skipped} skipped` : ""}.`,
   );
 
   const toggleSelected = (id: string) => {
@@ -400,9 +329,9 @@ export default function ProductImages() {
       ) : null}
 
       <div className="app-card-row" style={{ marginTop: "1.25rem", marginBottom: "1.25rem" }}>
-        <StatTile icon="images" label="Total images" value={String(allTotal)} />
-        <StatTile icon="check-circle" tone="success" label="With alt text" value={String(allWithAlt)} />
-        <StatTile icon="alert-triangle" tone={allMissing > 0 ? "warning" : "default"} label="Missing alt text" value={String(allMissing)} />
+        <StatTile icon="images" label="Total images" value={String(allTotal)} hint="Across all products" />
+        <StatTile icon="check-circle" tone="success" label="With alt text" value={String(allWithAlt)} progress={allTotal > 0 ? (allWithAlt / allTotal) * 100 : 0} />
+        <StatTile icon="alert-triangle" tone={allMissing > 0 ? "warning" : "success"} label="Missing alt text" value={String(allMissing)} hint={allMissing > 0 ? "Ready to generate" : "All images covered"} />
       </div>
 
       <Card>
@@ -590,31 +519,24 @@ export default function ProductImages() {
               <div className="app-generation-loading">
                 <span className="app-generation-loading__spinner" aria-hidden="true" />
                 <div>
-                  <p className="app-generation-loading__title">Generating alt text…</p>
-                  <p className="app-generation-loading__copy">Gemini is reviewing {pendingGenerateIds.length} image{pendingGenerateIds.length === 1 ? "" : "s"}. Keep this window open.</p>
+                  <p className="app-generation-loading__title">Starting generation…</p>
+                  <p className="app-generation-loading__copy">Creating durable background tasks for {pendingGenerateIds.length} image{pendingGenerateIds.length === 1 ? "" : "s"}.</p>
                 </div>
               </div>
             ) : (
               <>
-                <div className={`app-generation-result-banner${generateFetcher.data?.failed ? " app-generation-result-banner--warning" : ""}`}>
-                  {generateFetcher.data?.succeeded ?? 0} generated · {generateFetcher.data?.failed ?? 0} failed
+                <div className={`app-generation-result-banner${generateFetcher.data?.error ? " app-generation-result-banner--warning" : ""}`}>
+                  {generateFetcher.data?.error
+                    ?? `${generateFetcher.data?.queued ?? 0} image${generateFetcher.data?.queued === 1 ? "" : "s"} now generating in the background`}
                 </div>
-                <div className="app-generation-result-list">
-                  {(generateFetcher.data?.results ?? []).map((result) => (
-                    <div key={result.id} className="app-generation-result-card">
-                      {result.imageUrl ? <img src={result.imageUrl} alt="" className="app-generation-result-card__image" /> : null}
-                      <div className="app-generation-result-card__body">
-                        <p className="app-generation-result-card__product">{result.productTitle}</p>
-                        {result.succeeded ? (
-                          <p className="app-generation-result-card__alt">{result.altText}</p>
-                        ) : (
-                          <p className="app-generation-result-card__error">{result.error}</p>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end" }}>
+                {!generateFetcher.data?.error ? (
+                  <p className="app-generation-loading__copy">
+                    The worker will continue processing after this dialog closes. View Job History to follow the batch.
+                    {generateFetcher.data?.skipped ? ` ${generateFetcher.data.skipped} image${generateFetcher.data.skipped === 1 ? " was" : "s were"} skipped.` : ""}
+                  </p>
+                ) : null}
+                <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
+                  {generateFetcher.data?.jobId ? <AppButton href="/app/job-history" variant="secondary">View job history</AppButton> : null}
                   <s-button command="--hide" commandFor="generate-modal" variant="primary">Close</s-button>
                 </div>
               </>

@@ -11,113 +11,140 @@ datasource db {
 }
 
 model Session {
-  id            String    @id
-  shop          String
-  state         String
-  isOnline      Boolean   @default(false)
-  scope         String?   @db.Text
-  expires       DateTime?
-  accessToken   String    @db.Text
-  userId        BigInt?
-  firstName     String?
-  lastName      String?
-  email         String?
-  accountOwner  Boolean   @default(false)
-  locale        String?
-  collaborator  Boolean?  @default(false)
-  emailVerified Boolean?  @default(false)
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?   @db.Text
+  expires             DateTime?
+  accessToken         String    @db.Text
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
   refreshToken        String?   @db.Text
   refreshTokenExpires DateTime?
 }
 
 model AppSettings {
-  id                  String   @id @default(cuid())
-  shop                String   @unique
-  defaultLanguage     String   @default("en")
-  tone                String   @default("professional")
-  contentCategory     String   @default("general")
-  brandDescription    String?  @db.Text
-  includeBrandName    Boolean  @default(false)
-  targetKeywords      String?  @db.Text // comma-joined
-  forbiddenWords      String?  @db.Text // comma-joined
-  autoGenerateOnSync  Boolean  @default(false)
-  autoSyncProducts    Boolean  @default(true)
-  autoSyncOtherImages Boolean  @default(false)
-  lastAutoSyncAt      DateTime?
-  altTextLength       String   @default("balanced")
-  brandNameUsage      String   @default("relevant")
-  mentionColors       Boolean  @default(true)
-  mentionMaterials    Boolean  @default(true)
-  includeVisibleText  Boolean  @default(true)
-  avoidGenericPhrases Boolean  @default(true)
-  approvalMode        String   @default("automatic")
-  maxAutoImages       Int      @default(25)
-  creditWarningThreshold Int   @default(5)
-  aiProvider           String   @default("gemini")
-  aiModel              String   @default("gemini-3.5-flash-lite")
-  aiApiKeyEncrypted    String?  @db.Text
-  openaiApiKeyEncrypted String? @db.Text
-  openaiModel          String   @default("gpt-4o-mini")
-  anthropicApiKeyEncrypted String? @db.Text
-  anthropicModel       String   @default("claude-haiku-4-5-20251001")
-  updatedAt           DateTime @updatedAt
+  id                       String    @id @default(cuid())
+  shop                     String    @unique
+  defaultLanguage          String    @default("en")
+  tone                     String    @default("professional")
+  contentCategory          String    @default("general")
+  brandDescription         String?   @db.Text
+  includeBrandName         Boolean   @default(false)
+  targetKeywords           String?   @db.Text // comma-joined
+  forbiddenWords           String?   @db.Text // comma-joined
+  autoGenerateOnSync       Boolean   @default(false)
+  autoSyncProducts         Boolean   @default(true)
+  autoSyncOtherImages      Boolean   @default(false)
+  lastAutoSyncAt           DateTime?
+  altTextLength            String    @default("balanced")
+  brandNameUsage           String    @default("relevant")
+  mentionColors            Boolean   @default(true)
+  mentionMaterials         Boolean   @default(true)
+  includeVisibleText       Boolean   @default(true)
+  avoidGenericPhrases      Boolean   @default(true)
+  approvalMode             String    @default("automatic")
+  maxAutoImages            Int       @default(25)
+  creditWarningThreshold   Int       @default(5)
+  aiProvider               String    @default("gemini")
+  aiModel                  String    @default("gemini-3.5-flash-lite")
+  aiApiKeyEncrypted        String?   @db.Text
+  openaiApiKeyEncrypted    String?   @db.Text
+  openaiModel              String    @default("gpt-4o-mini")
+  anthropicApiKeyEncrypted String?   @db.Text
+  anthropicModel           String    @default("claude-haiku-4-5-20251001")
+  updatedAt                DateTime  @updatedAt
 }
 
 model ShopBilling {
-  id                    String    @id @default(cuid())
-  shop                  String    @unique
-  planTier              String    @default("free")
-  billingInterval       String    @default("monthly")
-  creditBalance         Int       @default(30)
-  creditsGrantedTotal   Int       @default(30)
-  cycleStartedAt        DateTime  @default(now())
+  id                    String   @id @default(cuid())
+  shop                  String   @unique
+  planTier              String   @default("free")
+  billingInterval       String   @default("monthly")
+  creditBalance         Int      @default(30)
+  creditsGrantedTotal   Int      @default(30)
+  cycleStartedAt        DateTime @default(now())
   shopifySubscriptionId String?
-  updatedAt             DateTime  @updatedAt
+  updatedAt             DateTime @updatedAt
 }
 
 model ProductImage {
-  id              String   @id @default(cuid())
-  shop            String
-  shopifyImageId  String
+  id               String   @id @default(cuid())
+  shop             String
+  shopifyImageId   String
   shopifyProductId String
-  productTitle    String
-  productHandle   String
-  productStatus   String
-  productVendor   String?
-  imageUrl        String   @db.Text
-  altText         String?  @db.Text
-  status          String   @default("not_generated") // not_generated | processing | completed | failed
-  updatedAt       DateTime @updatedAt
+  productTitle     String
+  productHandle    String
+  productStatus    String
+  productVendor    String?
+  imageUrl         String   @db.Text
+  altText          String?  @db.Text
+  status           String   @default("not_generated") // not_generated | processing | completed | failed
+  updatedAt        DateTime @updatedAt
 
   @@unique([shop, shopifyImageId])
   @@index([shop])
 }
 
 model OtherImage {
-  id             String   @id @default(cuid())
-  shop           String
-  shopifyFileId  String
-  fileName       String?
-  imageUrl       String   @db.Text
-  altText        String?  @db.Text
-  status         String   @default("not_generated")
-  updatedAt      DateTime @updatedAt
+  id            String   @id @default(cuid())
+  shop          String
+  shopifyFileId String
+  fileName      String?
+  imageUrl      String   @db.Text
+  altText       String?  @db.Text
+  status        String   @default("not_generated")
+  updatedAt     DateTime @updatedAt
 
   @@unique([shop, shopifyFileId])
   @@index([shop])
 }
 
 model GenerationJob {
-  id              String    @id @default(cuid())
+  id              String           @id @default(cuid())
   shop            String
-  kind            String    // sync | ai_generate
-  imagesTotal     Int       @default(0)
-  imagesSucceeded Int       @default(0)
-  imagesFailed    Int       @default(0)
-  creditsUsed     Int       @default(0)
-  status          String    @default("running") // running | completed | failed
-  startedAt       DateTime  @default(now())
+  kind            String // sync | ai_generate
+  imagesTotal     Int              @default(0)
+  imagesSucceeded Int              @default(0)
+  imagesFailed    Int              @default(0)
+  creditsUsed     Int              @default(0)
+  status          String           @default("running") // running | completed | failed
+  startedAt       DateTime         @default(now())
   completedAt     DateTime?
+  tasks           GenerationTask[]
 
   @@index([shop])
+}
+
+model GenerationTask {
+  id               String        @id @default(cuid())
+  generationJobId  String
+  generationJob    GenerationJob @relation(fields: [generationJobId], references: [id], onDelete: Cascade)
+  shop             String
+  imageType        String // product | other
+  imageId          String // Local ProductImage or OtherImage ID
+  generationMode   String        @default("ai") // ai | template
+  generationTemplate String?     @db.Text
+  status           String        @default("queued") // queued | processing | completed | failed | cancelled
+  attempts         Int           @default(0)
+  errorCode        String?
+  errorMessage     String?       @db.Text
+  generatedAltText String?       @db.Text
+  creditsReserved  Int           @default(0)
+  creditsUsed      Int           @default(0)
+  createdAt        DateTime      @default(now())
+  startedAt        DateTime?
+  completedAt      DateTime?
+  updatedAt        DateTime      @updatedAt
+
+  @@unique([generationJobId, imageType, imageId])
+  @@index([generationJobId, status])
+  @@index([shop, status])
 }

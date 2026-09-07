@@ -162,6 +162,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return { resetBrand: true };
   }
 
+  if (formData.get("resetSync") === "true") {
+    await updateAppSettings(session.shop, {
+      autoSyncProducts: true,
+      autoSyncOtherImages: false,
+    });
+    return { resetSyncSettings: true };
+  }
+
   if (formData.get("removeAutomation") === "true") {
     await updateAppSettings(session.shop, { autoGenerateOnSync: false });
     return { removedAutomation: true };
@@ -251,11 +259,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function Settings() {
-  const { settings, hasCustomApiKeys, savedApiKeyLengths, canEditBrandVoice, canManageAi } = useLoaderData<typeof loader>();
+  const { settings, hasCustomApiKeys, savedApiKeyLengths, canEditBrandVoice } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const resetAiFetcher = useFetcher();
   const resetAutomationFetcher = useFetcher<typeof action>();
+  const resetBrandFetcher = useFetcher<typeof action>();
+  const resetSyncFetcher = useFetcher<typeof action>();
+  const [brandWasReset, setBrandWasReset] = useState(false);
+  const [syncWasReset, setSyncWasReset] = useState(false);
   const [brandVoiceDraft, setBrandVoiceDraft] = useState<BrandVoiceDraft>({
     defaultLanguage: settings.defaultLanguage,
     tone: settings.tone,
@@ -275,16 +287,14 @@ export default function Settings() {
     settings.aiProvider === "openai" || settings.aiProvider === "anthropic" ? settings.aiProvider : "gemini",
   );
   const pendingIntent = navigation.formData?.get("intent");
-  const isResettingBrand = navigation.state !== "idle" && navigation.formData?.get("resetBrand") === "true";
-  const isSavingBrand = navigation.state !== "idle" && pendingIntent === "save-brand" && !isResettingBrand;
+  const isResettingBrand = resetBrandFetcher.state !== "idle";
+  const isSavingBrand = navigation.state !== "idle" && pendingIntent === "save-brand";
   const isRemovingAutomation = resetAutomationFetcher.state !== "idle";
   const isSavingAutomation = navigation.state !== "idle" && pendingIntent === "save-automation";
+  const isResettingSync = resetSyncFetcher.state !== "idle";
   const isSavingSyncSettings = navigation.state !== "idle" && pendingIntent === "save-sync";
   const isResettingAi = resetAiFetcher.state !== "idle";
   const isSavingAi = navigation.state !== "idle" && pendingIntent === "save-ai";
-  const showBrandReset = actionData && "savedBrand" in actionData
-    ? actionData.savedBrand === true
-    : settings.defaultLanguage !== "en" || settings.tone !== "professional" || settings.contentCategory !== "general" || Boolean(settings.brandDescription || settings.includeBrandName || settings.targetKeywords || settings.forbiddenWords);
   const automationIsSaved = resetAutomationFetcher.data && "removedAutomation" in resetAutomationFetcher.data
     ? false
     : actionData && "savedAutomation" in actionData
@@ -293,28 +303,23 @@ export default function Settings() {
   const showAutomationReset = automationIsSaved;
   const showAiReset = hasCustomApiKeys[aiProvider];
   const aiConnectionSaved = hasCustomApiKeys[aiProvider];
-  const brandVoiceSaved = brandVoiceDraft.defaultLanguage === settings.defaultLanguage
+  const brandVoiceSaved = !brandWasReset
+    && brandVoiceDraft.defaultLanguage === settings.defaultLanguage
     && brandVoiceDraft.tone === settings.tone
     && brandVoiceDraft.contentCategory === settings.contentCategory
     && brandVoiceDraft.brandDescription === (settings.brandDescription ?? "")
     && brandVoiceDraft.includeBrandName === settings.includeBrandName
     && brandVoiceDraft.targetKeywords === (settings.targetKeywords ?? "")
     && brandVoiceDraft.forbiddenWords === (settings.forbiddenWords ?? "");
-  const syncSettingsSaved = syncSettingsDraft.autoSyncProducts === settings.autoSyncProducts
+  const syncSettingsSaved = !syncWasReset
+    && syncSettingsDraft.autoSyncProducts === settings.autoSyncProducts
     && syncSettingsDraft.autoSyncOtherImages === settings.autoSyncOtherImages;
+  const showBrandReset = brandVoiceSaved;
+  const showSyncReset = syncSettingsSaved;
 
   useEffect(() => {
     if (actionData && "savedBrand" in actionData && actionData.savedBrand === true) {
-      setBrandVoiceDraft({
-        defaultLanguage: settings.defaultLanguage,
-        tone: settings.tone,
-        contentCategory: settings.contentCategory,
-        brandDescription: settings.brandDescription ?? "",
-        includeBrandName: settings.includeBrandName,
-        targetKeywords: settings.targetKeywords ?? "",
-        forbiddenWords: settings.forbiddenWords ?? "",
-      });
-    } else if (actionData && "resetBrand" in actionData && actionData.resetBrand === true) {
+      setBrandWasReset(false);
       setBrandVoiceDraft({
         defaultLanguage: settings.defaultLanguage,
         tone: settings.tone,
@@ -326,6 +331,7 @@ export default function Settings() {
       });
     }
     if (actionData && "savedSyncSettings" in actionData && actionData.savedSyncSettings === true) {
+      setSyncWasReset(false);
       setSyncSettingsDraft({
         autoSyncProducts: settings.autoSyncProducts,
         autoSyncOtherImages: settings.autoSyncOtherImages,
@@ -343,6 +349,40 @@ export default function Settings() {
     settings.autoSyncProducts,
     settings.autoSyncOtherImages,
   ]);
+
+  useEffect(() => {
+    if (resetBrandFetcher.data && "resetBrand" in resetBrandFetcher.data && resetBrandFetcher.data.resetBrand === true) {
+      setBrandWasReset(true);
+      setBrandVoiceDraft({
+        defaultLanguage: settings.defaultLanguage,
+        tone: settings.tone,
+        contentCategory: settings.contentCategory,
+        brandDescription: settings.brandDescription ?? "",
+        includeBrandName: settings.includeBrandName,
+        targetKeywords: settings.targetKeywords ?? "",
+        forbiddenWords: settings.forbiddenWords ?? "",
+      });
+    }
+  }, [
+    resetBrandFetcher.data,
+    settings.defaultLanguage,
+    settings.tone,
+    settings.contentCategory,
+    settings.brandDescription,
+    settings.includeBrandName,
+    settings.targetKeywords,
+    settings.forbiddenWords,
+  ]);
+
+  useEffect(() => {
+    if (resetSyncFetcher.data && "resetSyncSettings" in resetSyncFetcher.data && resetSyncFetcher.data.resetSyncSettings === true) {
+      setSyncWasReset(true);
+      setSyncSettingsDraft({
+        autoSyncProducts: settings.autoSyncProducts,
+        autoSyncOtherImages: settings.autoSyncOtherImages,
+      });
+    }
+  }, [resetSyncFetcher.data, settings.autoSyncProducts, settings.autoSyncOtherImages]);
 
   const updateBrandVoice = <K extends keyof BrandVoiceDraft>(key: K, value: BrandVoiceDraft[K]) => {
     setBrandVoiceDraft((current) => ({ ...current, [key]: value }));
@@ -395,7 +435,6 @@ export default function Settings() {
             <Form method="post">
               <Card>
                 <input type="hidden" name="intent" value="save-brand" />
-                <input type="hidden" name="resetBrand" value="false" />
                 <input type="hidden" name="tone" value={brandVoiceDraft.tone} />
                 <input type="hidden" name="contentCategory" value={brandVoiceDraft.contentCategory} />
                 <input type="hidden" name="brandDescription" value={brandVoiceDraft.brandDescription} />
@@ -498,12 +537,16 @@ export default function Settings() {
                   <div className="app-settings-actions">
                     {showBrandReset ? (
                       <AppButton
-                        type="submit"
+                        type="button"
                         variant="primary"
                         tone="critical"
                         className="app-reset-action-button"
                         disabled={isResettingBrand || isSavingBrand}
-                        onClick={(event) => setFormFlag(event, "resetBrand", true)}
+                        onClick={() => {
+                          const formData = new FormData();
+                          formData.set("resetBrand", "true");
+                          resetBrandFetcher.submit(formData, { method: "post" });
+                        }}
                       >
                         {isResettingBrand ? "Resetting…" : "Reset"}
                       </AppButton>
@@ -513,7 +556,6 @@ export default function Settings() {
                       variant={brandVoiceSaved ? "secondary" : "primary"}
                       className={brandVoiceSaved ? "app-saved-action-button" : ""}
                       disabled={brandVoiceSaved || isSavingBrand || isResettingBrand}
-                      onClick={(event) => setFormFlag(event, "resetBrand", false)}
                     >
                       {isSavingBrand ? "Saving…" : brandVoiceSaved ? "Saved" : "Save settings"}
                     </AppButton>
@@ -621,18 +663,34 @@ export default function Settings() {
                 </s-stack>
 
                 <div className="app-settings-actions">
+                  {showSyncReset ? (
+                    <AppButton
+                      type="button"
+                      variant="primary"
+                      tone="critical"
+                      className="app-reset-action-button"
+                      disabled={isResettingSync || isSavingSyncSettings}
+                      onClick={() => {
+                        const formData = new FormData();
+                        formData.set("resetSync", "true");
+                        resetSyncFetcher.submit(formData, { method: "post" });
+                      }}
+                    >
+                      {isResettingSync ? "Resetting…" : "Reset"}
+                    </AppButton>
+                  ) : null}
                   <AppButton
                     type="submit"
                     variant={syncSettingsSaved ? "secondary" : "primary"}
                     className={syncSettingsSaved ? "app-saved-action-button" : ""}
-                    disabled={syncSettingsSaved || isSavingSyncSettings}
+                    disabled={syncSettingsSaved || isSavingSyncSettings || isResettingSync}
                   >
                     {isSavingSyncSettings ? "Saving…" : syncSettingsSaved ? "Saved" : "Save sync settings"}
                   </AppButton>
                 </div>
               </Card>
             </Form>
-          ) : canManageAi ? (
+          ) : (
             <Form method="post">
               <Card>
                 <div className="app-settings-card-header">
@@ -725,22 +783,6 @@ export default function Settings() {
                 </div>
               </Card>
             </Form>
-          ) : (
-            <Card>
-              <div className="app-settings-card-header">
-                <s-icon type="key" />
-                <div>
-                  <div className="app-settings-card-header__title">
-                    AI connection <span className="app-plan-badge">Growth+</span>
-                  </div>
-                  <s-text color="subdued">Connect your own Gemini, OpenAI, or Claude API key.</s-text>
-                </div>
-              </div>
-              <s-banner tone="info">API-key connections and AI generation are available on Growth and Scale plans.</s-banner>
-              <div className="app-actions">
-                <a className="app-upgrade-link" href="/app/pricing">View Growth and Scale plans →</a>
-              </div>
-            </Card>
           )}
         </div>
       </div>

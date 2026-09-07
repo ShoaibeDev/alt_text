@@ -132,9 +132,9 @@ export default function Dashboard() {
       />
 
       <div className="app-card-row" style={{ marginTop: "1.25rem", marginBottom: "1.25rem" }}>
-        <StatTile icon="images" label="Total images" value={String(totalImages)} />
-        <StatTile icon="check-circle" tone="success" label="With alt text" value={`${withAltText} (${withAltPercent}%)`} />
-        <StatTile icon="alert-triangle" tone={missingAltText > 0 ? "warning" : "default"} label="Missing alt text" value={String(missingAltText)} />
+        <StatTile icon="images" label="Total images" value={String(totalImages)} hint="Synced from Shopify" />
+        <StatTile icon="check-circle" tone="success" label="With alt text" value={`${withAltText} · ${withAltPercent}%`} progress={withAltPercent} />
+        <StatTile icon="alert-triangle" tone={missingAltText > 0 ? "warning" : "success"} label="Missing alt text" value={String(missingAltText)} hint={missingAltText > 0 ? "Ready to generate" : "All images covered"} />
       </div>
 
       <Card heading="Recent activity">

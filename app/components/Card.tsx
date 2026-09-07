@@ -14,27 +14,40 @@ type StatTileProps = {
   value: string;
   icon: string;
   tone?: "default" | "success" | "warning" | "critical";
+  /** Optional short helper line rendered under the value. */
+  hint?: string;
+  /** Optional 0–100 percentage; renders a slim progress bar under the value. */
+  progress?: number;
 };
 
-const TONE_TO_ICON_TONE: Record<string, "neutral" | "success" | "warning" | "critical"> = {
-  default: "neutral",
-  success: "success",
-  warning: "warning",
-  critical: "critical",
-};
+export function StatTile({ label, value, icon, tone = "default", hint, progress }: StatTileProps) {
+  const clampedProgress = typeof progress === "number"
+    ? Math.max(0, Math.min(100, Math.round(progress)))
+    : null;
 
-export function StatTile({ label, value, icon, tone = "default" }: StatTileProps) {
   return (
-    <s-box padding="base" borderWidth="base" borderColor="base" borderRadius="base" background="base">
-      <s-stack direction="inline" gap="base" alignItems="center">
-        <s-box padding="small-200" borderRadius="base" background="subdued">
-          <s-icon type={icon as never} tone={TONE_TO_ICON_TONE[tone]} />
-        </s-box>
-        <s-stack direction="block" gap="small-200">
-          <s-text color="subdued">{label}</s-text>
-          <s-text type="strong">{value}</s-text>
-        </s-stack>
-      </s-stack>
-    </s-box>
+    <div className={`app-stat-tile app-stat-tile--${tone}`}>
+      <span className={`app-stat-tile__icon app-stat-tile__icon--${tone}`} aria-hidden="true">
+        <s-icon type={icon as never} />
+      </span>
+      <div className="app-stat-tile__body">
+        <h4>{label}</h4>
+        <p>{value}</p>
+        {clampedProgress !== null ? (
+          <div
+            className="app-stat-tile__progress"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={clampedProgress}
+            aria-label={`${label}: ${clampedProgress}%`}
+          >
+            <span style={{ width: `${clampedProgress}%` }} />
+          </div>
+        ) : hint ? (
+          <span className="app-stat-tile__hint">{hint}</span>
+        ) : null}
+      </div>
+    </div>
   );
 }

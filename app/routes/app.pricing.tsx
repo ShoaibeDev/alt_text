@@ -15,8 +15,8 @@ const PLAN_TIERS = ["starter", "growth", "scale"] as const;
 const PLAN_ICONS = { starter: "nature", growth: "chart-line", scale: "rocket" } as const;
 
 const PLAN_FEATURES: Record<string, string[]> = {
-  starter: ["Shopify catalog and image sync", "Template-based alt text", "Manual alt-text editing", "Bulk image management", "Standard support"],
-  growth: ["Connect your own Gemini, OpenAI, or Claude key", "AI vision alt-text generation", "Bulk AI generation", "Product detail-based descriptions", "Brand voice and tone controls"],
+  starter: ["Connect your own Gemini, OpenAI, or Claude key", "AI vision alt-text generation", "Shopify catalog and image sync", "Template-based alt text", "Manual alt-text editing", "Standard support"],
+  growth: ["Everything in Starter", "Bulk AI generation", "Product detail-based descriptions", "Brand voice and tone controls", "Bulk image management"],
   scale: ["Everything in Growth", "20,000 AI generations each month", "Advanced brand customization", "Priority processing", "Dedicated priority support"],
 };
 
@@ -150,12 +150,8 @@ export default function Pricing() {
                   : `${PLAN_MONTHLY_CREDITS[tier].toLocaleString()} credits/month · billed every 30 days`}
               </p>
               <div className="app-plan-card__image-limit">
-                <s-icon type={tier === "starter" ? "edit" : "images"} size="small" />
-                {tier === "starter" ? (
-                  <span><strong>Core alt-text tools</strong> without AI key access</span>
-                ) : (
-                  <span>Generate AI alt text for up to <strong>{credits.toLocaleString()} images per {interval === "annual" ? "year" : "month"}</strong></span>
-                )}
+                <s-icon type="images" size="small" />
+                <span>Generate AI alt text for up to <strong>{credits.toLocaleString()} images per {interval === "annual" ? "year" : "month"}</strong></span>
               </div>
 
               <ul className="app-plan-card__features">
