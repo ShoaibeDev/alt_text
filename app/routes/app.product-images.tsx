@@ -13,6 +13,7 @@ import { GenerateModePicker } from "../components/GenerateModePicker";
 import { ResyncOptions } from "../components/ResyncOptions";
 import { useToast } from "../components/Toast";
 import { useFetcherToast } from "../hooks/useFetcherToast";
+import { useLivePolling } from "../hooks/useLivePolling";
 import prisma from "../db.server";
 import { syncProductImages } from "../lib/sync-images.server";
 import { generateAltText, generateTemplateAltText } from "../lib/alt-text-generator.server";
@@ -24,6 +25,7 @@ import { getBillingAccount, hasCredits, deductCredit, canUseCustomAi } from "../
 import { createJob, completeJob } from "../lib/job-history.server";
 import { claimProductImageForAutomation, markProductImageFailedIfIncomplete } from "../lib/product-image-status.server";
 import { enqueueAltTextGeneration } from "../lib/enqueue-alt-text.server";
+import { generateSingleAltText } from "../lib/generate-single.server";
 
 const PAGE_SIZE = 10;
 
@@ -43,37 +45,36 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     ...(tab === "failed" ? { status: "failed", OR: [{ altText: null }, { altText: "" }] } : {}),
   };
 
-  const totalCount = await prisma.productImage.count({ where });
+  // One parallel round trip instead of eight sequential ones — this loader
+  // re-runs every few seconds while a batch is processing.
+  const [totalCount, storedImages, allTotal, allMissing, allFailed, allProcessing, settings, billing] = await Promise.all([
+    prisma.productImage.count({ where }),
+    prisma.productImage.findMany({
+      where,
+      // Stable sort: cuids are creation-ordered, so editing an image's alt text
+      // doesn't reshuffle it to the top of the list the way updatedAt would.
+      orderBy: { id: "desc" },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }),
+    prisma.productImage.count({ where: { shop } }),
+    prisma.productImage.count({ where: { shop, OR: [{ altText: null }, { altText: "" }] } }),
+    prisma.productImage.count({ where: { shop, status: "failed", OR: [{ altText: null }, { altText: "" }] } }),
+    prisma.productImage.count({ where: { shop, status: "processing" } }),
+    getAppSettings(shop),
+    getBillingAccount(shop),
+  ]);
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
-  const storedImages = await prisma.productImage.findMany({
-    where,
-    // Stable sort: cuids are creation-ordered, so editing an image's alt text
-    // doesn't reshuffle it to the top of the list the way updatedAt would.
-    orderBy: { id: "desc" },
-    skip: (page - 1) * PAGE_SIZE,
-    take: PAGE_SIZE,
-  });
   // An image that has alt text is complete regardless of a stale status left
-  // by an older overlapping automation attempt.
-  const images = storedImages.map((image) => image.altText && image.status !== "completed"
+  // by an older overlapping automation attempt — but a live "processing" state
+  // (queued for regeneration) must stay visible in the table.
+  const images = storedImages.map((image) => image.altText && image.status !== "completed" && image.status !== "processing"
     ? { ...image, status: "completed" }
     : image);
-
-  const allTotal = await prisma.productImage.count({ where: { shop } });
-  const allMissing = await prisma.productImage.count({
-    where: { shop, OR: [{ altText: null }, { altText: "" }] },
-  });
   const allWithAlt = allTotal - allMissing;
-  const allFailed = await prisma.productImage.count({
-    where: { shop, status: "failed", OR: [{ altText: null }, { altText: "" }] },
-  });
-
-  const settings = await getAppSettings(shop);
-  const billing = await getBillingAccount(shop);
 
   const aiConfig = resolveAiConfig(settings);
-  return { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, settings, billing, canGenerateAi: canUseCustomAi(billing.planTier) && Boolean(aiConfig.apiKey) };
+  return { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, settings, billing, canGenerateAi: canUseCustomAi(billing.planTier) && Boolean(aiConfig.apiKey) };
 };
 
 async function generateForImage(shop: string, imageId: string, mode: "ai" | "template", template?: string) {
@@ -227,6 +228,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         return { jobId: null, queued: 0, skipped: ids.length, error };
       }
     }
+    // A single image generates synchronously in the request; the queue and
+    // job records are only for bulk batches.
+    if (ids.length === 1) {
+      return generateSingleAltText({ admin, shop, imageType: "product", imageId: ids[0], mode, template });
+    }
     return enqueueAltTextGeneration({
       shop,
       imageType: "product",
@@ -240,16 +246,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function ProductImages() {
-  const { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, billing, canGenerateAi } = useLoaderData<typeof loader>();
+  const { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, billing, canGenerateAi } = useLoaderData<typeof loader>();
   const { showToast } = useToast();
+  // Keep statuses fresh while the background worker is processing a batch.
+  useLivePolling(allProcessing > 0);
 
   const syncFetcher = useFetcher<{ synced: number }>();
-  const generateFetcher = useFetcher<{
-    jobId: string | null;
-    queued: number;
-    skipped: number;
-    error?: string;
-  }>();
+  const generateFetcher = useFetcher<
+    | { jobId: string | null; queued: number; skipped: number; error?: string }
+    | { single: true; succeeded: boolean; altText?: string; error?: string }
+  >();
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [editingImage, setEditingImage] = useState<{ id: string; title: string; altText: string } | null>(null);
@@ -266,8 +272,9 @@ export default function ProductImages() {
 
   useFetcherToast(syncFetcher, (data) => `Resync complete — ${data.synced} images synced.`);
   useFetcherToast(editFetcher, (data) => data.succeeded ? "Alt text updated." : "Could not save the alt text. Try again.");
-  useFetcherToast(generateFetcher, ({ queued, skipped, error }) => error
-    ?? `${queued} image${queued === 1 ? "" : "s"} generating in the background${skipped > 0 ? ` · ${skipped} skipped` : ""}.`,
+  useFetcherToast(generateFetcher, (data) => "single" in data
+    ? data.error ?? "Alt text generated."
+    : data.error ?? `${data.queued} image${data.queued === 1 ? "" : "s"} generating in the background${data.skipped > 0 ? ` · ${data.skipped} skipped` : ""}.`,
   );
 
   const toggleSelected = (id: string) => {
@@ -532,10 +539,26 @@ export default function ProductImages() {
               <div className="app-generation-loading">
                 <span className="app-generation-loading__spinner" aria-hidden="true" />
                 <div>
-                  <p className="app-generation-loading__title">Starting generation…</p>
-                  <p className="app-generation-loading__copy">Creating durable background tasks for {pendingGenerateIds.length} image{pendingGenerateIds.length === 1 ? "" : "s"}.</p>
+                  <p className="app-generation-loading__title">{pendingGenerateIds.length === 1 ? "Generating alt text…" : "Starting generation…"}</p>
+                  <p className="app-generation-loading__copy">
+                    {pendingGenerateIds.length === 1
+                      ? "The AI is reviewing your image. This only takes a moment."
+                      : `Creating durable background tasks for ${pendingGenerateIds.length} images.`}
+                  </p>
                 </div>
               </div>
+            ) : generateFetcher.data && "single" in generateFetcher.data ? (
+              <>
+                <div className={`app-generation-result-banner${!generateFetcher.data.succeeded ? " app-generation-result-banner--warning" : ""}`}>
+                  {generateFetcher.data.succeeded ? "Alt text generated and saved." : generateFetcher.data.error ?? "Generation failed."}
+                </div>
+                {generateFetcher.data.succeeded && generateFetcher.data.altText ? (
+                  <p className="app-generation-loading__copy">“{generateFetcher.data.altText}”</p>
+                ) : null}
+                <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
+                  <s-button command="--hide" commandFor="generate-modal" variant="primary">Close</s-button>
+                </div>
+              </>
             ) : (
               <>
                 <div className={`app-generation-result-banner${generateFetcher.data?.error ? " app-generation-result-banner--warning" : ""}`}>

@@ -31,11 +31,45 @@ export async function getRecentJobs(shop: string, limit = 10) {
 }
 
 export async function getJobStats(shop: string) {
-  const jobs = await prisma.generationJob.findMany({ where: { shop } });
-  const jobsRun = jobs.length;
-  const completed = jobs.filter((j) => j.status === "completed").length;
+  const [jobsRun, completed, totals] = await Promise.all([
+    prisma.generationJob.count({ where: { shop } }),
+    prisma.generationJob.count({ where: { shop, status: "completed" } }),
+    prisma.generationJob.aggregate({
+      where: { shop },
+      _sum: { imagesSucceeded: true, imagesFailed: true, creditsUsed: true },
+    }),
+  ]);
   const successRate = jobsRun > 0 ? Math.round((completed / jobsRun) * 100) : 0;
-  const imagesProcessed = jobs.reduce((sum, j) => sum + j.imagesSucceeded + j.imagesFailed, 0);
-  const creditsUsed = jobs.reduce((sum, j) => sum + j.creditsUsed, 0);
-  return { jobsRun, successRate, imagesProcessed, creditsUsed };
+  const imagesProcessed = (totals._sum.imagesSucceeded ?? 0) + (totals._sum.imagesFailed ?? 0);
+  return { jobsRun, successRate, imagesProcessed, creditsUsed: totals._sum.creditsUsed ?? 0 };
+}
+
+const STALE_JOB_AGE_MS = 10 * 60 * 1000;
+
+/**
+ * Closes "running" jobs that can never finish on their own: crashed inline
+ * batches from before the queue existed, or jobs whose queue messages were
+ * lost. A job is stale when it started over 10 minutes ago and has no queued
+ * or processing tasks left. Without this, one orphaned job keeps live polling
+ * running forever.
+ */
+export async function finalizeStaleJobs(shop: string) {
+  const staleJobs = await prisma.generationJob.findMany({
+    where: { shop, status: "running", startedAt: { lt: new Date(Date.now() - STALE_JOB_AGE_MS) } },
+    select: { id: true, imagesTotal: true, imagesSucceeded: true },
+  });
+
+  for (const job of staleJobs) {
+    const pendingTasks = await prisma.generationTask.count({
+      where: { generationJobId: job.id, status: { in: ["queued", "processing"] } },
+    });
+    if (pendingTasks > 0) continue;
+    await prisma.generationJob.update({
+      where: { id: job.id },
+      data: {
+        status: job.imagesTotal > 0 && job.imagesSucceeded === 0 ? "failed" : "completed",
+        completedAt: new Date(),
+      },
+    });
+  }
 }
