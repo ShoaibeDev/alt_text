@@ -163,8 +163,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 
   if (formData.get("resetSync") === "true") {
+    // Reset means "turn auto-sync fully off", not "restore the install default"
+    // (which enables product sync and surprises merchants after a reload).
     await updateAppSettings(session.shop, {
-      autoSyncProducts: true,
+      autoSyncProducts: false,
       autoSyncOtherImages: false,
     });
     return { resetSyncSettings: true };
