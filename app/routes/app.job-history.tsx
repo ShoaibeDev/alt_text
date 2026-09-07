@@ -8,7 +8,8 @@ import { EmptyState } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
 import { Pagination } from "../components/Pagination";
 import prisma from "../db.server";
-import { getJobStats } from "../lib/job-history.server";
+import { useLivePolling } from "../hooks/useLivePolling";
+import { finalizeStaleJobs, getJobStats } from "../lib/job-history.server";
 
 const PAGE_SIZE = 20;
 
@@ -31,25 +32,25 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     ...(q ? { kind: { contains: q } } : {}),
   };
 
-  const totalCount = await prisma.generationJob.count({ where });
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  // Close orphaned "running" jobs first so they don't keep polling alive forever.
+  await finalizeStaleJobs(shop);
 
-  const jobs = await prisma.generationJob.findMany({
-    where,
-    orderBy: { startedAt: "desc" },
-    skip: (page - 1) * PAGE_SIZE,
-    take: PAGE_SIZE,
-  });
-
-  const isFiltered = Boolean(q) || status !== "all";
-  const stats = await getJobStats(shop);
-
-  const [allCount, runningCount, completedCount, failedCount] = await Promise.all([
+  const [totalCount, jobs, stats, allCount, runningCount, completedCount, failedCount] = await Promise.all([
+    prisma.generationJob.count({ where }),
+    prisma.generationJob.findMany({
+      where,
+      orderBy: { startedAt: "desc" },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }),
+    getJobStats(shop),
     prisma.generationJob.count({ where: { shop } }),
     prisma.generationJob.count({ where: { shop, status: "running" } }),
     prisma.generationJob.count({ where: { shop, status: "completed" } }),
     prisma.generationJob.count({ where: { shop, status: "failed" } }),
   ]);
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const isFiltered = Boolean(q) || status !== "all";
 
   return {
     jobs,
@@ -65,6 +66,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 export default function JobHistory() {
   const { jobs, page, totalPages, q, status, isFiltered, stats, counts } = useLoaderData<typeof loader>();
+  // Keep the list fresh while any job is still running.
+  useLivePolling(counts.running > 0);
 
   return (
     <s-page inlineSize="large">
