@@ -10,6 +10,7 @@ import { Pagination } from "../components/Pagination";
 import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState } from "../components/EmptyState";
 import { GenerateModePicker } from "../components/GenerateModePicker";
+import { JobProgress } from "../components/JobProgress";
 import { ResyncOptions } from "../components/ResyncOptions";
 import { useToast } from "../components/Toast";
 import { useFetcherToast } from "../hooks/useFetcherToast";
@@ -22,12 +23,19 @@ import type { AltTextLanguage } from "../lib/language-options";
 import { updateProductImageAltText } from "../lib/image-mutations.server";
 import { getAppSettings, resolveAiConfig } from "../lib/settings.server";
 import { getBillingAccount, hasCredits, deductCredit, canUseCustomAi } from "../lib/billing.server";
-import { createJob, completeJob } from "../lib/job-history.server";
+import { createJob, completeJob, getActiveJobProgress } from "../lib/job-history.server";
 import { claimProductImageForAutomation, markProductImageFailedIfIncomplete } from "../lib/product-image-status.server";
 import { enqueueAltTextGeneration } from "../lib/enqueue-alt-text.server";
 import { generateSingleAltText } from "../lib/generate-single.server";
+import { estimateDurationLabel } from "../lib/estimate-duration";
 
 const PAGE_SIZE = 10;
+/**
+ * Ship every matching image id to the browser (ids only, ~25 bytes each) so
+ * "select all N" works without a round trip. Above this many matches the
+ * payload stops being cheap, so the option is hidden instead.
+ */
+const SELECT_ALL_LIMIT = 2000;
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -47,7 +55,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   // One parallel round trip instead of eight sequential ones — this loader
   // re-runs every few seconds while a batch is processing.
-  const [totalCount, storedImages, allTotal, allMissing, allFailed, allProcessing, settings, billing] = await Promise.all([
+  const [totalCount, storedImages, matchingIdRows, allTotal, allMissing, allFailed, allProcessing, settings, billing] = await Promise.all([
     prisma.productImage.count({ where }),
     prisma.productImage.findMany({
       where,
@@ -57,6 +65,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
     }),
+    // Ids of every image matching the current filter, one over the limit so we
+    // can tell "exactly at the cap" from "too many".
+    prisma.productImage.findMany({
+      where,
+      select: { id: true },
+      orderBy: { id: "desc" },
+      take: SELECT_ALL_LIMIT + 1,
+    }),
     prisma.productImage.count({ where: { shop } }),
     prisma.productImage.count({ where: { shop, OR: [{ altText: null }, { altText: "" }] } }),
     prisma.productImage.count({ where: { shop, status: "failed", OR: [{ altText: null }, { altText: "" }] } }),
@@ -64,6 +80,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     getAppSettings(shop),
     getBillingAccount(shop),
   ]);
+  const activeJob = await getActiveJobProgress(shop, "product");
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   // An image that has alt text is complete regardless of a stale status left
   // by an older overlapping automation attempt — but a live "processing" state
@@ -72,9 +89,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     ? { ...image, status: "completed" }
     : image);
   const allWithAlt = allTotal - allMissing;
+  const allMatchingIds = matchingIdRows.length > SELECT_ALL_LIMIT
+    ? null
+    : matchingIdRows.map((row) => row.id);
 
   const aiConfig = resolveAiConfig(settings);
-  return { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, settings, billing, canGenerateAi: canUseCustomAi(billing.planTier) && Boolean(aiConfig.apiKey) };
+  return { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, settings, billing, canGenerateAi: canUseCustomAi(billing.planTier) && Boolean(aiConfig.apiKey) };
 };
 
 async function generateForImage(shop: string, imageId: string, mode: "ai" | "template", template?: string) {
@@ -246,10 +266,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function ProductImages() {
-  const { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, billing, canGenerateAi } = useLoaderData<typeof loader>();
+  const { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, billing, canGenerateAi } = useLoaderData<typeof loader>();
   const { showToast } = useToast();
   // Keep statuses fresh while the background worker is processing a batch.
-  useLivePolling(allProcessing > 0);
+  useLivePolling(allProcessing > 0 || activeJob !== null);
 
   const syncFetcher = useFetcher<{ synced: number }>();
   const generateFetcher = useFetcher<
@@ -274,22 +294,18 @@ export default function ProductImages() {
   useFetcherToast(editFetcher, (data) => data.succeeded ? "Alt text updated." : "Could not save the alt text. Try again.");
   useFetcherToast(generateFetcher, (data) => "single" in data
     ? data.error ?? "Alt text generated."
-    : data.error ?? `${data.queued} image${data.queued === 1 ? "" : "s"} generating in the background${data.skipped > 0 ? ` · ${data.skipped} skipped` : ""}.`,
+    : data.error ?? `Generating alt text for ${data.queued} image${data.queued === 1 ? "" : "s"}${data.skipped > 0 ? ` · ${data.skipped} skipped` : ""}.`,
   );
 
   const toggleSelected = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const allVisibleSelected = images.length > 0 && images.every((image) => selectedIds.includes(image.id));
-  const toggleAllVisible = () => {
-    const visibleIds = images.map((image) => image.id);
-    setSelectedIds((previous) =>
-      allVisibleSelected
-        ? previous.filter((id) => !visibleIds.includes(id))
-        : [...new Set([...previous, ...visibleIds])],
-    );
-  };
+  // The header checkbox selects every image matching the active filter, not just
+  // the current page: the loader ships all matching ids, so no round trip needed.
+  const selectableIds = allMatchingIds ?? images.map((image) => image.id);
+  const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedIds.includes(id));
+  const toggleAllVisible = () => setSelectedIds(allSelected ? [] : selectableIds);
 
   const startResync = () => {
     const formData = new FormData();
@@ -328,14 +344,20 @@ export default function ProductImages() {
           </>
         }
       />
-      <s-paragraph>{allTotal} images across your store</s-paragraph>
+      {/* <s-paragraph>{allTotal} images across your store</s-paragraph> */}
 
-      {allMissing === 0 && allTotal > 0 ? (
+      {/* {allMissing === 0 && allTotal > 0 ? (
         <s-banner tone="success">
           You&apos;re all caught up. Every product image in your store has alt text — great for SEO and accessibility.
         </s-banner>
       ) : allTotal === 0 ? (
         <s-banner tone="info">No images synced yet. Click &quot;Sync from Shopify&quot; above.</s-banner>
+      ) : null} */}
+
+      {activeJob ? (
+        <div style={{ marginTop: "1.25rem" }}>
+          <JobProgress {...activeJob} />
+        </div>
       ) : null}
 
       <div className="app-card-row" style={{ marginTop: "1.25rem", marginBottom: "1.25rem" }}>
@@ -391,9 +413,9 @@ export default function ProductImages() {
                   <div className="app-image-cell">
                     <input
                       type="checkbox"
-                      checked={allVisibleSelected}
+                      checked={allSelected}
                       onChange={toggleAllVisible}
-                      aria-label="Select all images on this page"
+                      aria-label={`Select all ${selectableIds.length} images`}
                     />
                     <span>Image</span>
                   </div>
@@ -539,11 +561,11 @@ export default function ProductImages() {
               <div className="app-generation-loading">
                 <span className="app-generation-loading__spinner" aria-hidden="true" />
                 <div>
-                  <p className="app-generation-loading__title">{pendingGenerateIds.length === 1 ? "Generating alt text…" : "Starting generation…"}</p>
+                  <p className="app-generation-loading__title">Generating alt text…</p>
                   <p className="app-generation-loading__copy">
                     {pendingGenerateIds.length === 1
                       ? "The AI is reviewing your image. This only takes a moment."
-                      : `Creating durable background tasks for ${pendingGenerateIds.length} images.`}
+                      : `Preparing ${pendingGenerateIds.length} images — estimated ${estimateDurationLabel(pendingGenerateIds.length, generateMode)}.`}
                   </p>
                 </div>
               </div>
@@ -563,16 +585,15 @@ export default function ProductImages() {
               <>
                 <div className={`app-generation-result-banner${generateFetcher.data?.error ? " app-generation-result-banner--warning" : ""}`}>
                   {generateFetcher.data?.error
-                    ?? `${generateFetcher.data?.queued ?? 0} image${generateFetcher.data?.queued === 1 ? "" : "s"} now generating in the background`}
+                    ?? `We're writing alt text for ${generateFetcher.data?.queued ?? 0} image${generateFetcher.data?.queued === 1 ? "" : "s"} — estimated ${estimateDurationLabel(generateFetcher.data?.queued ?? 0, generateMode)}.`}
                 </div>
                 {!generateFetcher.data?.error ? (
                   <p className="app-generation-loading__copy">
-                    The worker will continue processing after this dialog closes. View Job History to follow the batch.
+                    You can close this and keep working — the progress bar at the top of the page updates as each image is finished.
                     {generateFetcher.data?.skipped ? ` ${generateFetcher.data.skipped} image${generateFetcher.data.skipped === 1 ? " was" : "s were"} skipped.` : ""}
                   </p>
                 ) : null}
                 <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
-                  {generateFetcher.data?.jobId ? <AppButton href="/app/job-history" variant="secondary">View job history</AppButton> : null}
                   <s-button command="--hide" commandFor="generate-modal" variant="primary">Close</s-button>
                 </div>
               </>

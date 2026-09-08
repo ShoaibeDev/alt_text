@@ -1,9 +1,14 @@
+import { CheckCircleIcon, ImagesIcon, PencilIcon } from "./icons";
+
 export type ResyncStatus = "active" | "draft" | "all";
 
+// Inline SVGs rather than <s-icon>: Polaris renders its icons in shadow DOM
+// where our `color` never lands, so the selected chip's icon stayed dark on
+// the purple fill. These inherit currentColor.
 const RESYNC_OPTIONS = [
-  { value: "active", icon: "check-circle", title: "Active products", detail: "Images from products currently live in your store" },
-  { value: "draft", icon: "edit", title: "Draft products", detail: "Images from unpublished draft products" },
-  { value: "all", icon: "images", title: "All products", detail: "Every product image, regardless of status" },
+  { value: "active", Icon: CheckCircleIcon, title: "Active products", detail: "Images from products currently live in your store" },
+  { value: "draft", Icon: PencilIcon, title: "Draft products", detail: "Images from unpublished draft products" },
+  { value: "all", Icon: ImagesIcon, title: "All products", detail: "Every product image, regardless of status" },
 ] as const;
 
 export function ResyncOptions({ value, onChange }: {
@@ -23,7 +28,7 @@ export function ResyncOptions({ value, onChange }: {
             className={`app-resync-option${value === option.value ? " app-resync-option--selected" : ""}`}
             onClick={() => onChange(option.value)}
           >
-            <span className="app-resync-option__icon" aria-hidden="true"><s-icon type={option.icon as never} /></span>
+            <span className="app-resync-option__icon" aria-hidden="true"><option.Icon /></span>
             <span className="app-resync-option__body">
               <strong>{option.title}</strong>
               <span>{option.detail}</span>

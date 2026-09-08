@@ -44,6 +44,46 @@ export async function getJobStats(shop: string) {
   return { jobsRun, successRate, imagesProcessed, creditsUsed: totals._sum.creditsUsed ?? 0 };
 }
 
+export type ActiveJobProgress = {
+  id: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  done: number;
+  percent: number;
+};
+
+/**
+ * The batch currently generating alt text for this image type, or null when
+ * nothing is in flight. Requires a queued/processing task so an orphaned
+ * "running" job can never leave a stuck progress bar on the page.
+ */
+export async function getActiveJobProgress(
+  shop: string,
+  imageType: "product" | "other",
+): Promise<ActiveJobProgress | null> {
+  const job = await prisma.generationJob.findFirst({
+    where: {
+      shop,
+      status: "running",
+      tasks: { some: { imageType, status: { in: ["queued", "processing"] } } },
+    },
+    orderBy: { startedAt: "desc" },
+    select: { id: true, imagesTotal: true, imagesSucceeded: true, imagesFailed: true },
+  });
+  if (!job) return null;
+
+  const done = job.imagesSucceeded + job.imagesFailed;
+  return {
+    id: job.id,
+    total: job.imagesTotal,
+    succeeded: job.imagesSucceeded,
+    failed: job.imagesFailed,
+    done,
+    percent: job.imagesTotal > 0 ? Math.min(100, Math.round((done / job.imagesTotal) * 100)) : 0,
+  };
+}
+
 const STALE_JOB_AGE_MS = 10 * 60 * 1000;
 
 /**

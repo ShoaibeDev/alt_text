@@ -50,6 +50,26 @@ export function CheckCircleIcon({ className }: IconProps) {
   );
 }
 
+export function PencilIcon({ className }: IconProps) {
+  return (
+    <svg {...BASE_PROPS} className={className}>
+      <path d="M4 20h4L19 9a2.5 2.5 0 0 0-3.5-3.5L4.5 16.5 4 20Z" />
+      <path d="m14.5 6.5 3 3" />
+    </svg>
+  );
+}
+
+export function ImagesIcon({ className }: IconProps) {
+  return (
+    <svg {...BASE_PROPS} className={className}>
+      <rect x="3" y="6" width="14" height="12" rx="2" />
+      <path d="M6.5 15.5 10 12l3 3" />
+      <circle cx="12.5" cy="10" r="1" />
+      <path d="M20 8.5v8a2.5 2.5 0 0 1-2.5 2.5H8" />
+    </svg>
+  );
+}
+
 export function WarningIcon({ className }: IconProps) {
   return (
     <svg {...BASE_PROPS} className={className}>
