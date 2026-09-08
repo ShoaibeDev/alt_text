@@ -385,6 +385,12 @@
   background: linear-gradient(90deg, #f87171, #b91c1c);
 }
 
+.app-batch-blocked-note {
+  font-size: 0.82rem;
+  color: #b45309;
+  font-weight: 600;
+}
+
 .app-job-progress {
   background: var(--color-white);
   border: 1px solid #e5defb;

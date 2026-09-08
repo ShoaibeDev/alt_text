@@ -155,6 +155,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (ids.length === 1) {
       return generateSingleAltText({ admin, shop, imageType: "other", imageId: ids[0], mode, template });
     }
+    // Only one batch at a time: a second one would queue behind the first and
+    // make the on-page progress ambiguous.
+    if (await getActiveJobProgress(shop, "other")) {
+      return {
+        jobId: null,
+        queued: 0,
+        skipped: ids.length,
+        error: "A batch is already generating. Wait for it to finish before starting another.",
+      };
+    }
     return enqueueAltTextGeneration({
       shop,
       imageType: "other",
@@ -187,6 +197,10 @@ export default function OtherImages() {
   const [altTemplate, setAltTemplate] = useState("{{title}}");
   const [generationSubmitted, setGenerationSubmitted] = useState(false);
 
+  // Only one batch at a time — a second would just queue behind the first.
+  const batchRunning = activeJob !== null;
+  // Single images still generate inline during a batch; only new batches wait.
+  const batchBlocked = batchRunning && pendingGenerateIds.length > 1;
   const outOfCredits = billing.creditBalance <= 0;
   const isSyncing = syncFetcher.state !== "idle";
   const isGenerating = generateFetcher.state !== "idle";
@@ -280,10 +294,10 @@ export default function OtherImages() {
             command="--show"
             commandFor="generate-modal"
             variant="primary"
-            disabled={selectedIds.length === 0 || isGenerating}
+            disabled={selectedIds.length === 0 || isGenerating || batchRunning}
             onClick={() => openGenerateModal(selectedIds)}
           >
-            {isGenerating ? "Generating…" : `Create alt text (${selectedIds.length})`}
+            {batchRunning ? "Batch running…" : isGenerating ? "Generating…" : `Create alt text (${selectedIds.length})`}
           </s-button>
         </div>
 
@@ -355,8 +369,8 @@ export default function OtherImages() {
             </s-table>
             <div className="app-actions" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", marginTop: "1rem" }}>
               <s-text color="subdued">{selectedIds.length} image{selectedIds.length === 1 ? "" : "s"} selected</s-text>
-              <s-button command="--show" commandFor="generate-modal" variant="primary" disabled={selectedIds.length === 0 || isGenerating} onClick={() => openGenerateModal(selectedIds)}>
-                {`Generate for selected (${selectedIds.length})`}
+              <s-button command="--show" commandFor="generate-modal" variant="primary" disabled={selectedIds.length === 0 || isGenerating || batchRunning} onClick={() => openGenerateModal(selectedIds)}>
+                {batchRunning ? "Batch running…" : `Generate for selected (${selectedIds.length})`}
               </s-button>
             </div>
             <Pagination page={page} totalPages={totalPages} basePath="/app/other-images" extraParams={{ tab }} />
@@ -446,8 +460,9 @@ export default function OtherImages() {
         ) : (
           <>
         <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="file" />
-        <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
-          <s-button variant="primary" onClick={runGenerate}>Generate</s-button>
+        <div className="app-actions" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "0.75rem" }}>
+          {batchBlocked ? <span className="app-batch-blocked-note">A batch is already running — wait for it to finish.</span> : null}
+          <s-button variant="primary" disabled={batchBlocked} onClick={runGenerate}>Generate</s-button>
         </div>
           </>
         )}
