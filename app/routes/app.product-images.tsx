@@ -28,6 +28,7 @@ import { claimProductImageForAutomation, markProductImageFailedIfIncomplete } fr
 import { enqueueAltTextGeneration } from "../lib/enqueue-alt-text.server";
 import { generateSingleAltText } from "../lib/generate-single.server";
 import { estimateDurationLabel } from "../lib/estimate-duration";
+import { listTemplates } from "../lib/alt-text-templates.server";
 
 const PAGE_SIZE = 10;
 /**
@@ -81,6 +82,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     getBillingAccount(shop),
   ]);
   const activeJob = await getActiveJobProgress(shop, "product");
+  const savedTemplates = await listTemplates(shop);
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   // An image that has alt text is complete regardless of a stale status left
   // by an older overlapping automation attempt — but a live "processing" state
@@ -94,7 +96,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     : matchingIdRows.map((row) => row.id);
 
   const aiConfig = resolveAiConfig(settings);
-  return { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, settings, billing, canGenerateAi: canUseCustomAi(billing.planTier) && Boolean(aiConfig.apiKey) };
+  return { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, savedTemplates, settings, billing, canGenerateAi: canUseCustomAi(billing.planTier) && Boolean(aiConfig.apiKey) };
 };
 
 async function generateForImage(shop: string, imageId: string, mode: "ai" | "template", template?: string) {
@@ -276,7 +278,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function ProductImages() {
-  const { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, billing, canGenerateAi } = useLoaderData<typeof loader>();
+  const { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, savedTemplates, billing, canGenerateAi } = useLoaderData<typeof loader>();
   const { showToast } = useToast();
   // Keep statuses fresh while the background worker is processing a batch.
   useLivePolling(allProcessing > 0 || activeJob !== null);
@@ -295,7 +297,9 @@ export default function ProductImages() {
   // Manual (template) flow only for now — restore `canGenerateAi ? "ai" : "template"`
   // together with the AI option in GenerateModePicker to re-enable AI generation.
   const [generateMode, setGenerateMode] = useState<"ai" | "template">("template");
-  const [altTemplate, setAltTemplate] = useState("{{title}} — {{vendor}}");
+  const [altTemplate, setAltTemplate] = useState(
+    savedTemplates.find((saved) => saved.isDefault)?.body ?? savedTemplates[0]?.body ?? "{{title}}",
+  );
   const [generationSubmitted, setGenerationSubmitted] = useState(false);
 
   // Only one batch at a time — a second would just queue behind the first.
@@ -617,7 +621,7 @@ export default function ProductImages() {
           </div>
         ) : (
           <>
-        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="product" />
+        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="product" savedTemplates={savedTemplates} />
         <div className="app-actions" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "0.75rem" }}>
           {batchBlocked ? <span className="app-batch-blocked-note">A batch is already running — wait for it to finish.</span> : null}
           <s-button variant="primary" disabled={batchBlocked} onClick={runGenerate}>Generate</s-button>

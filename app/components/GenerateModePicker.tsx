@@ -2,6 +2,9 @@
    canGenerateAi/outOfCredits are only read by the commented-out AI option below.
    Keep them so re-enabling AI generation is a one-block change. */
 
+import { useState } from "react";
+import { Link } from "react-router";
+
 type GenerateModePickerProps = {
   mode: "ai" | "template";
   onModeChange: (mode: "ai" | "template") => void;
@@ -11,6 +14,8 @@ type GenerateModePickerProps = {
   template: string;
   onTemplateChange: (template: string) => void;
   kind: "product" | "file";
+  /** Saved templates the merchant manages on /app/templates. */
+  savedTemplates: { id: string; name: string; body: string }[];
 };
 
 export function GenerateModePicker({
@@ -22,7 +27,13 @@ export function GenerateModePicker({
   template,
   onTemplateChange,
   kind,
+  savedTemplates,
 }: GenerateModePickerProps) {
+  // Picking a saved template is the default; the field builder is opt-in so the
+  // dialog isn't cluttered with edit controls nobody asked for.
+  const [editing, setEditing] = useState(false);
+  const showBuilder = editing || savedTemplates.length === 0;
+
   const tokens = kind === "product"
     ? [
         { label: "Product Title", value: "{{title}}" },
@@ -30,6 +41,16 @@ export function GenerateModePicker({
         { label: "Product Vendor", value: "{{vendor}}" },
       ]
     : [{ label: "File Name", value: "{{title}}" }];
+
+  const activeTemplate = savedTemplates.find((saved) => saved.body === template);
+  // Only a handful fit the dialog; the rest live on the Templates page.
+  const VISIBLE_TEMPLATES = 4;
+  // The list stays in its saved order, but the active template is always shown
+  // so the merchant can see what will be applied.
+  const visibleTemplates = (activeTemplate
+    ? [activeTemplate, ...savedTemplates.filter((saved) => saved.id !== activeTemplate.id)]
+    : savedTemplates
+  ).slice(0, VISIBLE_TEMPLATES);
 
   return (
     <>
@@ -69,19 +90,53 @@ export function GenerateModePicker({
 
       {mode === "template" ? (
         <div className="app-template-builder">
-          <p>Build a template using {kind === "product" ? "product" : "file"} fields. The same template applies to all selected images.</p>
-          <div className="app-template-builder__tokens">
-            {tokens.map((token) => (
-              <button key={token.value} type="button" onClick={() => onTemplateChange(`${template}${template ? " " : ""}${token.value}`)}>+ {token.label}</button>
-            ))}
-          </div>
-          <label className="app-template-builder__label" htmlFor={`${kind}-alt-template`}>Template</label>
-          <textarea
-            id={`${kind}-alt-template`}
-            value={template}
-            onChange={(event) => onTemplateChange(event.currentTarget.value)}
-            placeholder={kind === "product" ? "e.g. {{title}} — {{vendor}}" : "e.g. {{title}}"}
-          />
+          {showBuilder ? (
+            <>
+              <p>Build a template using {kind === "product" ? "product" : "file"} fields. The same template applies to all selected images.</p>
+              <div className="app-template-builder__tokens">
+                {tokens.map((token) => (
+                  <button key={token.value} type="button" onClick={() => onTemplateChange(`${template}${template ? " " : ""}${token.value}`)}>+ {token.label}</button>
+                ))}
+              </div>
+              <label className="app-template-builder__label" htmlFor={`${kind}-alt-template`}>Template</label>
+              <textarea
+                id={`${kind}-alt-template`}
+                value={template}
+                onChange={(event) => onTemplateChange(event.currentTarget.value)}
+                placeholder={kind === "product" ? "e.g. {{title}} — {{vendor}}" : "e.g. {{title}}"}
+              />
+              {savedTemplates.length > 0 ? (
+                <button type="button" className="app-template-link" onClick={() => setEditing(false)}>← Back to saved templates</button>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p>Choose a template. The same pattern applies to all selected images.</p>
+              <div className="app-template-picker__row">
+                <div className="app-template-picker__list">
+                  {visibleTemplates.map((saved) => (
+                    <button
+                      key={saved.id}
+                      type="button"
+                      title={saved.body}
+                      className={`app-template-picker__chip${saved.body === template ? " app-template-picker__chip--active" : ""}`}
+                      onClick={() => onTemplateChange(saved.body)}
+                    >
+                      {saved.name}
+                    </button>
+                  ))}
+                </div>
+                <Link className="app-template-link app-template-link--inline" to="/app/templates">Browse more templates →</Link>
+              </div>
+              <div className="app-template-selected">
+                <div className="app-template-selected__body">
+                  <span className="app-template-selected__label">{activeTemplate ? activeTemplate.name : "Custom"}</span>
+                  <code>{template || "—"}</code>
+                </div>
+                <button type="button" className="app-template-link" onClick={() => setEditing(true)}>Edit</button>
+              </div>
+            </>
+          )}
         </div>
       ) : null}
     </>

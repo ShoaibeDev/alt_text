@@ -385,6 +385,218 @@
   background: linear-gradient(90deg, #f87171, #b91c1c);
 }
 
+.app-template-picker {
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid #eceef4;
+}
+
+.app-template-picker__label,
+.app-template-picker__hint {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--color-muted);
+}
+
+.app-template-picker__label {
+  font-weight: 650;
+  margin-bottom: 0.45rem;
+}
+
+.app-template-picker__hint {
+  margin-top: 0.45rem;
+}
+
+.app-template-picker__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.app-template-picker__chip {
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1.5px solid #e2e5ee;
+  background: var(--color-white);
+  color: #4a4d55;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.app-template-picker__chip:hover {
+  border-color: #cfc5f4;
+  color: var(--color-accent-dark);
+}
+
+.app-template-picker__chip--active {
+  border-color: var(--color-accent);
+  background: linear-gradient(135deg, #faf8ff, #f1eaff);
+  color: var(--color-accent-dark);
+}
+
+.app-template-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 90px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #d4d7e3;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  resize: vertical;
+}
+
+.app-template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.app-template-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.8rem 1rem;
+  border: 1px solid #e9ecf3;
+  border-radius: 12px;
+  background: var(--color-white);
+}
+
+.app-template-list__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.app-template-list__body strong {
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--color-black);
+}
+
+.app-template-list__body code {
+  font-size: 0.82rem;
+  color: var(--color-accent-dark);
+  background: #f7f5fd;
+  border-radius: 6px;
+  padding: 0.15rem 0.45rem;
+  word-break: break-word;
+}
+
+.app-template-list__check {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.app-template-list__check:disabled {
+  cursor: default;
+}
+
+.app-template-list__item--selected {
+  border-color: var(--color-accent);
+  background: linear-gradient(135deg, #faf8ff, #f4efff);
+}
+
+.app-template-list__badge {
+  margin-left: 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-accent-dark);
+  background: #ece3ff;
+  border-radius: 999px;
+  padding: 0.12rem 0.5rem;
+  vertical-align: middle;
+}
+
+.app-template-list__actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.app-template-picker__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.app-template-link--inline {
+  /* margin-left:auto keeps the link hard right even when the chips wrap it
+     onto its own line. */
+  margin-left: auto;
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+.app-template-selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+  padding: 0.7rem 0.9rem;
+  border: 1.5px solid var(--color-accent);
+  border-radius: 10px;
+  background: linear-gradient(135deg, #faf8ff, #f4efff);
+}
+
+.app-template-selected__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.app-template-selected__label {
+  font-size: 0.76rem;
+  font-weight: 650;
+  color: var(--color-accent-dark);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.app-template-selected code {
+  font-size: 0.88rem;
+  color: var(--color-black);
+  word-break: break-word;
+}
+
+.app-template-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-top: 0.5rem;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: var(--color-accent-dark);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  flex-shrink: 0;
+}
+
+.app-template-selected .app-template-link {
+  margin-top: 0;
+}
+
+.app-template-link:hover {
+  color: var(--color-accent);
+}
+
 .app-batch-blocked-note {
   font-size: 0.82rem;
   color: #b45309;

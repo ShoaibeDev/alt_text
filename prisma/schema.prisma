@@ -148,3 +148,16 @@ model GenerationTask {
   @@index([generationJobId, status])
   @@index([shop, status])
 }
+
+model AltTextTemplate {
+  id        String   @id @default(cuid())
+  shop      String
+  name      String
+  body      String   @db.Text
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([shop, name])
+  @@index([shop])
+}

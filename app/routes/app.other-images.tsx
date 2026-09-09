@@ -22,6 +22,7 @@ import { syncOtherImagesWithAutomation } from "../lib/other-images-sync.server";
 import { enqueueAltTextGeneration } from "../lib/enqueue-alt-text.server";
 import { generateSingleAltText } from "../lib/generate-single.server";
 import { estimateDurationLabel } from "../lib/estimate-duration";
+import { listTemplates } from "../lib/alt-text-templates.server";
 import { getActiveJobProgress } from "../lib/job-history.server";
 
 const PAGE_SIZE = 10;
@@ -87,6 +88,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     getAppSettings(shop),
   ]);
   const activeJob = await getActiveJobProgress(shop, "other");
+  const savedTemplates = await listTemplates(shop);
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   // Keep a live "processing" state (queued for regeneration) visible; only
   // coerce stale not_generated/failed rows that already have alt text.
@@ -99,7 +101,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     : matchingIdRows.map((row) => row.id);
   const aiConfig = resolveAiConfig(settings);
 
-  return { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, billing, canGenerateAi: canUseCustomAi(billing.planTier) && Boolean(aiConfig.apiKey) };
+  return { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, savedTemplates, billing, canGenerateAi: canUseCustomAi(billing.planTier) && Boolean(aiConfig.apiKey) };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -178,7 +180,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function OtherImages() {
-  const { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, billing, canGenerateAi } = useLoaderData<typeof loader>();
+  const { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, savedTemplates, billing, canGenerateAi } = useLoaderData<typeof loader>();
   const { showToast } = useToast();
   // Keep statuses fresh while the background worker is processing a batch.
   useLivePolling(allProcessing > 0 || activeJob !== null);
@@ -196,7 +198,9 @@ export default function OtherImages() {
   // Manual (template) flow only for now — restore `canGenerateAi ? "ai" : "template"`
   // together with the AI option in GenerateModePicker to re-enable AI generation.
   const [generateMode, setGenerateMode] = useState<"ai" | "template">("template");
-  const [altTemplate, setAltTemplate] = useState("{{title}}");
+  const [altTemplate, setAltTemplate] = useState(
+    savedTemplates.find((saved) => saved.isDefault)?.body ?? savedTemplates[0]?.body ?? "{{title}}",
+  );
   const [generationSubmitted, setGenerationSubmitted] = useState(false);
 
   // Only one batch at a time — a second would just queue behind the first.
@@ -461,7 +465,7 @@ export default function OtherImages() {
           </div>
         ) : (
           <>
-        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="file" />
+        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="file" savedTemplates={savedTemplates} />
         <div className="app-actions" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "0.75rem" }}>
           {batchBlocked ? <span className="app-batch-blocked-note">A batch is already running — wait for it to finish.</span> : null}
           <s-button variant="primary" disabled={batchBlocked} onClick={runGenerate}>Generate</s-button>

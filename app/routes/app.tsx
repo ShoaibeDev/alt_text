@@ -46,6 +46,7 @@ export default function App() {
       <s-app-nav>
         <s-link href="/app/product-images">Product Images</s-link>
         <s-link href="/app/other-images">Other Images</s-link>
+        <s-link href="/app/templates">Templates</s-link>
         <s-link href="/app/job-history">Job History</s-link>
         <s-link href="/app/settings">Settings</s-link>
         <s-link href="/app/pricing">Pricing</s-link>
