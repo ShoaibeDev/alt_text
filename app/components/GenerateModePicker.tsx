@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { Link } from "react-router";
+import { TemplatePreview, type PreviewFields } from "./TemplatePreview";
 
 type GenerateModePickerProps = {
   mode: "ai" | "template";
@@ -15,7 +16,9 @@ type GenerateModePickerProps = {
   onTemplateChange: (template: string) => void;
   kind: "product" | "file";
   /** Saved templates the merchant manages on /app/templates. */
-  savedTemplates: { id: string; name: string; body: string }[];
+  savedTemplates: { id: string; name: string; body: string; isDefault: boolean }[];
+  /** One selected image, used to preview the template's real output. */
+  previewFields?: PreviewFields | null;
 };
 
 export function GenerateModePicker({
@@ -28,6 +31,7 @@ export function GenerateModePicker({
   onTemplateChange,
   kind,
   savedTemplates,
+  previewFields,
 }: GenerateModePickerProps) {
   // Picking a saved template is the default; the field builder is opt-in so the
   // dialog isn't cluttered with edit controls nobody asked for.
@@ -45,12 +49,15 @@ export function GenerateModePicker({
   const activeTemplate = savedTemplates.find((saved) => saved.body === template);
   // Only a handful fit the dialog; the rest live on the Templates page.
   const VISIBLE_TEMPLATES = 4;
-  // The list stays in its saved order, but the active template is always shown
-  // so the merchant can see what will be applied.
-  const visibleTemplates = (activeTemplate
-    ? [activeTemplate, ...savedTemplates.filter((saved) => saved.id !== activeTemplate.id)]
-    : savedTemplates
-  ).slice(0, VISIBLE_TEMPLATES);
+  // The chip order is fixed: the template marked default on the Templates page
+  // first, then the top of the saved list. Clicking a chip only changes which
+  // one is highlighted — the row never reshuffles.
+  const defaultTemplate = savedTemplates.find((saved) => saved.isDefault);
+  const pinned = defaultTemplate ? [defaultTemplate] : [];
+  const rest = savedTemplates
+    .filter((saved) => saved.id !== defaultTemplate?.id)
+    .slice(0, VISIBLE_TEMPLATES - pinned.length);
+  const visibleTemplates = [...pinned, ...rest];
 
   return (
     <>
@@ -133,10 +140,13 @@ export function GenerateModePicker({
                   <span className="app-template-selected__label">{activeTemplate ? activeTemplate.name : "Custom"}</span>
                   <code>{template || "—"}</code>
                 </div>
-                <button type="button" className="app-template-link" onClick={() => setEditing(true)}>Edit</button>
               </div>
             </>
           )}
+
+          {previewFields && template.trim() ? (
+            <TemplatePreview template={template} fields={previewFields} />
+          ) : null}
         </div>
       ) : null}
     </>

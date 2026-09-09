@@ -265,6 +265,9 @@ export default function OtherImages() {
     setGenerationSubmitted(false);
   };
 
+  // Preview uses a genuinely selected image so the merchant sees real output.
+  const previewImage = images.find((image) => pendingGenerateIds.includes(image.id)) ?? images[0];
+
   const runGenerate = () => {
     const formData = new FormData();
     formData.set("intent", "generate");
@@ -483,7 +486,7 @@ export default function OtherImages() {
           </div>
         ) : (
           <>
-        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="file" savedTemplates={savedTemplates} />
+        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="file" savedTemplates={savedTemplates} previewFields={previewImage ? { title: previewImage.fileName } : null} />
         <div className="app-actions" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "0.75rem" }}>
           {batchBlocked ? <span className="app-batch-blocked-note">A batch is already running — wait for it to finish.</span> : null}
           <s-button variant="primary" disabled={batchBlocked} onClick={runGenerate}>Generate</s-button>

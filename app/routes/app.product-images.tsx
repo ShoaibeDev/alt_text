@@ -364,6 +364,9 @@ export default function ProductImages() {
     setGenerationSubmitted(false);
   };
 
+  // Preview uses a genuinely selected image so the merchant sees real output.
+  const previewImage = images.find((image) => pendingGenerateIds.includes(image.id)) ?? images[0];
+
   const runGenerate = () => {
     const formData = new FormData();
     formData.set("intent", "generate");
@@ -379,6 +382,7 @@ export default function ProductImages() {
     <s-page inlineSize="large">
       <PageHeader
         title="Product Images"
+        subtitle="Every image attached to your products — generate or edit their alt text."
         actions={
           <>
             <AppButton href="/app/job-history" variant="secondary">Job history</AppButton>
@@ -639,7 +643,7 @@ export default function ProductImages() {
           </div>
         ) : (
           <>
-        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="product" savedTemplates={savedTemplates} />
+        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="product" savedTemplates={savedTemplates} previewFields={previewImage ? { title: previewImage.productTitle, handle: previewImage.productHandle, vendor: previewImage.productVendor } : null} />
         <div className="app-actions" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "0.75rem" }}>
           {batchBlocked ? <span className="app-batch-blocked-note">A batch is already running — wait for it to finish.</span> : null}
           <s-button variant="primary" disabled={batchBlocked} onClick={runGenerate}>Generate</s-button>
