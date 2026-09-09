@@ -209,6 +209,11 @@ export default function Dashboard() {
           <h2>Consistent brand voice</h2>
           <p>Apply your preferred tone, target keywords, and forbidden words to every generation.</p>
         </article>
+        <article className="app-benefit-card">
+          <div className="app-benefit-card__icon"><s-icon type="edit" /></div>
+          <h2>Reusable templates</h2>
+          <p>Save alt-text patterns built from product fields, then apply the same one across your catalog.</p>
+        </article>
       </div>
 
 
