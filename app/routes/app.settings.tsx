@@ -272,8 +272,11 @@ export default function Settings() {
   const resetAutomationFetcher = useFetcher<typeof action>();
   const resetBrandFetcher = useFetcher<typeof action>();
   const resetSyncFetcher = useFetcher<typeof action>();
-  const [brandWasReset, setBrandWasReset] = useState(false);
-  const [syncWasReset, setSyncWasReset] = useState(false);
+  // "Saved" is a short confirmation after an actual save — never the resting
+  // state of a freshly loaded form.
+  const [brandJustSaved, setBrandJustSaved] = useState(false);
+  const [syncJustSaved, setSyncJustSaved] = useState(false);
+  const [automationJustSaved, setAutomationJustSaved] = useState(false);
   const [brandVoiceDraft, setBrandVoiceDraft] = useState<BrandVoiceDraft>({
     defaultLanguage: settings.defaultLanguage,
     tone: settings.tone,
@@ -301,31 +304,32 @@ export default function Settings() {
   const isSavingSyncSettings = navigation.state !== "idle" && pendingIntent === "save-sync";
   const isResettingAi = resetAiFetcher.state !== "idle";
   const isSavingAi = navigation.state !== "idle" && pendingIntent === "save-ai";
-  const automationIsSaved = resetAutomationFetcher.data && "removedAutomation" in resetAutomationFetcher.data
-    ? false
-    : actionData && "savedAutomation" in actionData
-      ? actionData.savedAutomation === true
-      : settings.autoGenerateOnSync;
-  const showAutomationReset = automationIsSaved;
   const showAiReset = hasCustomApiKeys[aiProvider];
   const aiConnectionSaved = hasCustomApiKeys[aiProvider];
-  const brandVoiceSaved = !brandWasReset
-    && brandVoiceDraft.defaultLanguage === settings.defaultLanguage
-    && brandVoiceDraft.tone === settings.tone
-    && brandVoiceDraft.contentCategory === settings.contentCategory
-    && brandVoiceDraft.brandDescription === (settings.brandDescription ?? "")
-    && brandVoiceDraft.includeBrandName === settings.includeBrandName
-    && brandVoiceDraft.targetKeywords === (settings.targetKeywords ?? "")
-    && brandVoiceDraft.forbiddenWords === (settings.forbiddenWords ?? "");
-  const syncSettingsSaved = !syncWasReset
-    && syncSettingsDraft.autoSyncProducts === settings.autoSyncProducts
-    && syncSettingsDraft.autoSyncOtherImages === settings.autoSyncOtherImages;
-  const showBrandReset = brandVoiceSaved;
-  const showSyncReset = syncSettingsSaved;
+
+  // Save is enabled only when the form actually differs from what's stored.
+  const brandVoiceDirty = brandVoiceDraft.defaultLanguage !== settings.defaultLanguage
+    || brandVoiceDraft.tone !== settings.tone
+    || brandVoiceDraft.contentCategory !== settings.contentCategory
+    || brandVoiceDraft.brandDescription !== (settings.brandDescription ?? "")
+    || brandVoiceDraft.includeBrandName !== settings.includeBrandName
+    || brandVoiceDraft.targetKeywords !== (settings.targetKeywords ?? "")
+    || brandVoiceDraft.forbiddenWords !== (settings.forbiddenWords ?? "");
+  const syncSettingsDirty = syncSettingsDraft.autoSyncProducts !== settings.autoSyncProducts
+    || syncSettingsDraft.autoSyncOtherImages !== settings.autoSyncOtherImages;
+  const automationDirty = automationEnabled !== settings.autoGenerateOnSync;
+
+  // Reset appears only when there is something stored to clear.
+  const showBrandReset = settings.defaultLanguage !== "en"
+    || settings.tone !== "professional"
+    || settings.contentCategory !== "general"
+    || Boolean(settings.brandDescription || settings.includeBrandName || settings.targetKeywords || settings.forbiddenWords);
+  const showSyncReset = settings.autoSyncProducts || settings.autoSyncOtherImages;
+  const showAutomationReset = settings.autoGenerateOnSync;
 
   useEffect(() => {
     if (actionData && "savedBrand" in actionData && actionData.savedBrand === true) {
-      setBrandWasReset(false);
+      setBrandJustSaved(true);
       setBrandVoiceDraft({
         defaultLanguage: settings.defaultLanguage,
         tone: settings.tone,
@@ -336,8 +340,9 @@ export default function Settings() {
         forbiddenWords: settings.forbiddenWords ?? "",
       });
     }
+    if (actionData && "savedAutomation" in actionData && actionData.savedAutomation === true) setAutomationJustSaved(true);
     if (actionData && "savedSyncSettings" in actionData && actionData.savedSyncSettings === true) {
-      setSyncWasReset(false);
+      setSyncJustSaved(true);
       setSyncSettingsDraft({
         autoSyncProducts: settings.autoSyncProducts,
         autoSyncOtherImages: settings.autoSyncOtherImages,
@@ -358,7 +363,7 @@ export default function Settings() {
 
   useEffect(() => {
     if (resetBrandFetcher.data && "resetBrand" in resetBrandFetcher.data && resetBrandFetcher.data.resetBrand === true) {
-      setBrandWasReset(true);
+      setBrandJustSaved(false);
       setBrandVoiceDraft({
         defaultLanguage: settings.defaultLanguage,
         tone: settings.tone,
@@ -382,7 +387,7 @@ export default function Settings() {
 
   useEffect(() => {
     if (resetSyncFetcher.data && "resetSyncSettings" in resetSyncFetcher.data && resetSyncFetcher.data.resetSyncSettings === true) {
-      setSyncWasReset(true);
+      setSyncJustSaved(false);
       setSyncSettingsDraft({
         autoSyncProducts: settings.autoSyncProducts,
         autoSyncOtherImages: settings.autoSyncOtherImages,
@@ -391,6 +396,7 @@ export default function Settings() {
   }, [resetSyncFetcher.data, settings.autoSyncProducts, settings.autoSyncOtherImages]);
 
   const updateBrandVoice = <K extends keyof BrandVoiceDraft>(key: K, value: BrandVoiceDraft[K]) => {
+    setBrandJustSaved(false);
     setBrandVoiceDraft((current) => ({ ...current, [key]: value }));
   };
 
@@ -462,6 +468,9 @@ export default function Settings() {
                 </div>
 
                 <div className="app-settings-grid">
+                  {/* Default language — hidden while generation is template-only.
+                      Templates copy product fields as-is, so the language never
+                      changes the output. Restore with the AI flow.
                   <SearchableSelect
                     label="Default language"
                     name="defaultLanguage"
@@ -471,6 +480,7 @@ export default function Settings() {
                       updateBrandVoice("defaultLanguage", value);
                     }}
                   />
+                  */}
                   <s-select
                     label="Tone of voice"
                     value={brandVoiceDraft.tone}
@@ -483,17 +493,17 @@ export default function Settings() {
                       </s-option>
                     ))}
                   </s-select>
+                  <s-select
+                    label="Content category"
+                    value={brandVoiceDraft.contentCategory}
+                    disabled={!canEditBrandVoice}
+                    onChange={(event) => updateBrandVoice("contentCategory", event.currentTarget.value)}
+                  >
+                    <s-option value="general">General products</s-option>
+                    <s-option value="adult">Adult products (18+)</s-option>
+                  </s-select>
                 </div>
 
-                <s-select
-                  label="Content category"
-                  value={brandVoiceDraft.contentCategory}
-                  disabled={!canEditBrandVoice}
-                  onChange={(event) => updateBrandVoice("contentCategory", event.currentTarget.value)}
-                >
-                  <s-option value="general">General products</s-option>
-                  <s-option value="adult">Adult products (18+)</s-option>
-                </s-select>
                 <s-paragraph>Choose &apos;Adult products (18+)&apos; if your store sells explicit merchandise. The AI will identify subjects accurately.</s-paragraph>
 
                 <s-text-area
@@ -561,11 +571,11 @@ export default function Settings() {
                     ) : null}
                     <AppButton
                       type="submit"
-                      variant={brandVoiceSaved ? "secondary" : "primary"}
-                      className={brandVoiceSaved ? "app-saved-action-button" : ""}
-                      disabled={brandVoiceSaved || isSavingBrand || isResettingBrand}
+                      variant={brandJustSaved && !brandVoiceDirty ? "secondary" : "primary"}
+                      className={brandJustSaved && !brandVoiceDirty ? "app-saved-action-button" : ""}
+                      disabled={!brandVoiceDirty || isSavingBrand || isResettingBrand}
                     >
-                      {isSavingBrand ? "Saving…" : brandVoiceSaved ? "Saved" : "Save settings"}
+                      {isSavingBrand ? "Saving…" : brandJustSaved && !brandVoiceDirty ? "Saved" : "Save settings"}
                     </AppButton>
                   </div>
                 )}
@@ -591,6 +601,7 @@ export default function Settings() {
                   disabled={!canEditBrandVoice}
                   onChange={(event) => {
                     const target = event.target as HTMLElement & { checked?: boolean };
+                    setAutomationJustSaved(false);
                     setAutomationEnabled(Boolean(target.checked));
                   }}
                 />
@@ -618,12 +629,12 @@ export default function Settings() {
                     ) : null}
                     <AppButton
                       type="submit"
-                      variant={automationIsSaved ? "secondary" : "primary"}
-                      className={automationIsSaved ? "app-saved-action-button" : ""}
-                      disabled={automationIsSaved || isSavingAutomation || isRemovingAutomation}
+                      variant={automationJustSaved && !automationDirty ? "secondary" : "primary"}
+                      className={automationJustSaved && !automationDirty ? "app-saved-action-button" : ""}
+                      disabled={!automationDirty || isSavingAutomation || isRemovingAutomation}
                       onClick={(event) => setFormFlag(event, "removeAutomation", false)}
                     >
-                      {isSavingAutomation ? "Saving…" : automationIsSaved ? "Saved" : "Save automation"}
+                      {isSavingAutomation ? "Saving…" : automationJustSaved && !automationDirty ? "Saved" : "Save automation"}
                     </AppButton>
                   </div>
                 )}
@@ -651,6 +662,7 @@ export default function Settings() {
                       checked={syncSettingsDraft.autoSyncProducts}
                       onChange={(event) => {
                         const target = event.target as HTMLElement & { checked?: boolean };
+                        setSyncJustSaved(false);
                         setSyncSettingsDraft((current) => ({ ...current, autoSyncProducts: Boolean(target.checked) }));
                       }}
                     />
@@ -663,6 +675,7 @@ export default function Settings() {
                       checked={syncSettingsDraft.autoSyncOtherImages}
                       onChange={(event) => {
                         const target = event.target as HTMLElement & { checked?: boolean };
+                        setSyncJustSaved(false);
                         setSyncSettingsDraft((current) => ({ ...current, autoSyncOtherImages: Boolean(target.checked) }));
                       }}
                     />
@@ -689,11 +702,11 @@ export default function Settings() {
                   ) : null}
                   <AppButton
                     type="submit"
-                    variant={syncSettingsSaved ? "secondary" : "primary"}
-                    className={syncSettingsSaved ? "app-saved-action-button" : ""}
-                    disabled={syncSettingsSaved || isSavingSyncSettings || isResettingSync}
+                    variant={syncJustSaved && !syncSettingsDirty ? "secondary" : "primary"}
+                    className={syncJustSaved && !syncSettingsDirty ? "app-saved-action-button" : ""}
+                    disabled={!syncSettingsDirty || isSavingSyncSettings || isResettingSync}
                   >
-                    {isSavingSyncSettings ? "Saving…" : syncSettingsSaved ? "Saved" : "Save sync settings"}
+                    {isSavingSyncSettings ? "Saving…" : syncJustSaved && !syncSettingsDirty ? "Saved" : "Save sync settings"}
                   </AppButton>
                 </div>
               </Card>

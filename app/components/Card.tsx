@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 type CardProps = {
   heading?: string;
@@ -18,15 +19,17 @@ type StatTileProps = {
   hint?: string;
   /** Optional 0–100 percentage; renders a slim progress bar under the value. */
   progress?: number;
+  /** Turns the tile into a link — used to filter the table below it. */
+  href?: string;
 };
 
-export function StatTile({ label, value, icon, tone = "default", hint, progress }: StatTileProps) {
+export function StatTile({ label, value, icon, tone = "default", hint, progress, href }: StatTileProps) {
   const clampedProgress = typeof progress === "number"
     ? Math.max(0, Math.min(100, Math.round(progress)))
     : null;
 
-  return (
-    <div className={`app-stat-tile app-stat-tile--${tone}`}>
+  const body = (
+    <>
       <span className={`app-stat-tile__icon app-stat-tile__icon--${tone}`} aria-hidden="true">
         <s-icon type={icon as never} />
       </span>
@@ -48,6 +51,11 @@ export function StatTile({ label, value, icon, tone = "default", hint, progress 
           <span className="app-stat-tile__hint">{hint}</span>
         ) : null}
       </div>
-    </div>
+    </>
   );
+
+  const className = `app-stat-tile app-stat-tile--${tone}${href ? " app-stat-tile--link" : ""}`;
+  return href
+    ? <Link className={className} to={href}>{body}</Link>
+    : <div className={className}>{body}</div>;
 }

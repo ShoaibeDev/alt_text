@@ -28,7 +28,7 @@ export function GettingStarted({ steps, estimatedMinutes = 3 }: { steps: Step[];
             <s-icon type="reward" tone="auto" />
           </div>
           <div>
-            <h4 className="app-getting-started__title">Get started with ImageAlt</h4>
+            <h4 className="app-getting-started__title">Get started with Altloom AI</h4>
             <p className="app-getting-started__subtitle">
               {doneCount} of {steps.length} steps complete · ~{estimatedMinutes} min to finish
             </p>

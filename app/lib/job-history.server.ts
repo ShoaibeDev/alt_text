@@ -1,6 +1,6 @@
 import prisma from "../db.server";
 
-export async function createJob(shop: string, kind: "sync" | "ai_generate", imagesTotal: number) {
+export async function createJob(shop: string, kind: "sync" | "sync_files" | "ai_generate", imagesTotal: number) {
   return prisma.generationJob.create({
     data: { shop, kind, imagesTotal, status: "running" },
   });
@@ -82,6 +82,16 @@ export async function getActiveJobProgress(
     done,
     percent: job.imagesTotal > 0 ? Math.min(100, Math.round((done / job.imagesTotal) * 100)) : 0,
   };
+}
+
+/** When the shop last pulled images of this kind from Shopify. */
+export async function getLastSyncAt(shop: string, kind: "sync" | "sync_files") {
+  const job = await prisma.generationJob.findFirst({
+    where: { shop, kind },
+    orderBy: { startedAt: "desc" },
+    select: { startedAt: true, completedAt: true },
+  });
+  return job?.completedAt ?? job?.startedAt ?? null;
 }
 
 const STALE_JOB_AGE_MS = 10 * 60 * 1000;

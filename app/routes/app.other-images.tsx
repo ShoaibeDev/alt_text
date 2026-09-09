@@ -24,8 +24,9 @@ import { syncOtherImagesWithAutomation } from "../lib/other-images-sync.server";
 import { enqueueAltTextGeneration } from "../lib/enqueue-alt-text.server";
 import { generateSingleAltText } from "../lib/generate-single.server";
 import { estimateDurationLabel } from "../lib/estimate-duration";
+import { formatRelativeTime } from "../lib/format-relative-time";
 import { listTemplates } from "../lib/alt-text-templates.server";
-import { getActiveJobProgress } from "../lib/job-history.server";
+import { getActiveJobProgress, getLastSyncAt } from "../lib/job-history.server";
 
 const PAGE_SIZE = 10;
 /**
@@ -91,6 +92,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   ]);
   const activeJob = await getActiveJobProgress(shop, "other");
   const savedTemplates = await listTemplates(shop);
+  const lastSyncedAt = await getLastSyncAt(shop, "sync_files");
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   // Keep a live "processing" state (queued for regeneration) visible; only
   // coerce stale not_generated/failed rows that already have alt text.
@@ -103,7 +105,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     : matchingIdRows.map((row) => row.id);
   const aiConfig = resolveAiConfig(settings);
 
-  return { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, savedTemplates, billing, canGenerateAi: canUseCustomAi(billing.planTier) && Boolean(aiConfig.apiKey) };
+  return { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, savedTemplates, lastSyncedAt, billing, canGenerateAi: canUseCustomAi(billing.planTier) && Boolean(aiConfig.apiKey) };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -182,7 +184,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function OtherImages() {
-  const { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, savedTemplates, billing, canGenerateAi } = useLoaderData<typeof loader>();
+  const { images, page, totalPages, tab, allTotal, allWithAlt, allMissing, allFailed, allProcessing, activeJob, allMatchingIds, savedTemplates, lastSyncedAt, billing, canGenerateAi } = useLoaderData<typeof loader>();
   const { showToast } = useToast();
   // Keep statuses fresh while the background worker is processing a batch.
   useLivePolling(allProcessing > 0 || activeJob !== null);
@@ -299,6 +301,7 @@ export default function OtherImages() {
         <StatTile icon="images" label="Total images" value={String(allTotal)} hint="From Shopify Files" />
         <StatTile icon="check-circle" tone="success" label="With alt text" value={String(allWithAlt)} progress={allTotal > 0 ? (allWithAlt / allTotal) * 100 : 0} />
         <StatTile icon="alert-triangle" tone={allMissing > 0 ? "warning" : "success"} label="Missing alt text" value={String(allMissing)} hint={allMissing > 0 ? "Ready to generate" : "All images covered"} />
+        <StatTile icon="refresh" label="Last synced" value={formatRelativeTime(lastSyncedAt)} hint={lastSyncedAt ? "From Shopify" : "Run a sync first"} />
       </div>
 
       <Card>

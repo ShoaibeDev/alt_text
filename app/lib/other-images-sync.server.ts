@@ -17,7 +17,7 @@ export async function syncOtherImagesWithAutomation(
   shop: string,
   options: { recordSyncJob?: boolean } = {},
 ) {
-  const syncJob = options.recordSyncJob === false ? null : await createJob(shop, "sync", 0);
+  const syncJob = options.recordSyncJob === false ? null : await createJob(shop, "sync_files", 0);
   let synced: number;
 
   try {

@@ -15,6 +15,7 @@ const PAGE_SIZE = 20;
 
 const KIND_LABEL: Record<string, string> = {
   sync: "Sync",
+  sync_files: "File Sync",
   ai_generate: "AI Generate",
 };
 

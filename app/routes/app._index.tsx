@@ -32,6 +32,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   const settings = await getAppSettings(shop);
   const billing = await getBillingAccount(shop);
+  const hasChosenTemplate = (await prisma.altTextTemplate.count({ where: { shop, isDefault: true } })) > 0;
   const recentJobs = await getRecentJobs(shop, 5);
 
   const daysSinceCycleStart = Math.max(
@@ -46,6 +47,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const greeting = `${greetingForHour(new Date().getHours())}, ${shopName}`;
 
   return {
+    hasChosenTemplate,
     greeting,
     totalImages,
     withAltText,
@@ -82,7 +84,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function Dashboard() {
-  const { greeting, totalImages, withAltText, missingAltText, settings, billing, recentJobs } =
+  const { greeting, totalImages, withAltText, missingAltText, settings, recentJobs, hasChosenTemplate } =
     useLoaderData<typeof loader>();
   const syncFetcher = useFetcher<{ synced: number }>();
   const { showToast } = useToast();
@@ -107,7 +109,7 @@ export default function Dashboard() {
         subtitle={
           missingAltText === 0 && totalImages > 0
             ? "Every image in your catalog has alt text. Nice work."
-            : "Sync your catalog and let AI write alt text for every image."
+            : "Sync your catalog and add alt text to every image."
         }
         actions={
           <AppButton variant="primary" disabled={isSyncing} command="--show" commandFor="resync-modal">
@@ -118,16 +120,36 @@ export default function Dashboard() {
 
       <GettingStarted
         steps={[
-          { label: "Sync your Shopify catalog", detail: `We've imported ${totalImages} images. ${missingAltText} still missing alt text.`, done: totalImages > 0 },
           {
-            label: "Set language & brand voice",
-            detail: "Pick your language and add a short brand description. AI uses this on every generation.",
+            label: "Sync your Shopify catalog",
+            detail: `We've imported ${totalImages} image${totalImages === 1 ? "" : "s"}. ${missingAltText} still missing alt text.`,
+            done: totalImages > 0,
+            action: { label: "Go to images", href: "/app/product-images" },
+          },
+          {
+            label: "Pick an alt-text template",
+            detail: "Choose the pattern we apply to your images, or create your own from product fields.",
+            done: hasChosenTemplate,
+            action: { label: "Choose template", href: "/app/templates" },
+          },
+          {
+            label: "Set your brand voice",
+            detail: "Language, tone, and keywords shape every alt text we write.",
             done: settings.id !== "",
             action: { label: "Edit settings", href: "/app/settings" },
           },
-          { label: "Generate your first batch", detail: "Generate alt text for at least one image to see it in action.", done: withAltText > 0 },
-          { label: "Turn on auto-generate", detail: "When new product or Shopify Files images are added and synced, we'll write alt text for them automatically.", done: settings.autoGenerateOnSync },
-          { label: "Pick a plan for your catalog", detail: "Manage credits or switch tiers from Pricing.", done: billing.planTier !== "free" },
+          {
+            label: "Generate your first batch",
+            detail: "Select images and generate alt text to see it applied in Shopify.",
+            done: withAltText > 0,
+            action: { label: "Generate now", href: "/app/product-images" },
+          },
+          {
+            label: "Turn on auto-generate",
+            detail: "New product and Shopify Files images get alt text automatically as they arrive.",
+            done: settings.autoGenerateOnSync,
+            action: { label: "Turn it on", href: "/app/settings" },
+          },
         ]}
       />
 
@@ -169,11 +191,14 @@ export default function Dashboard() {
       </Card>
 
       <div className="app-benefits-grid" aria-label="Altloom AI benefits">
+        {/* Languages — hidden with the AI flow: templates copy product fields
+            verbatim, so there is nothing to translate right now.
         <article className="app-benefit-card">
           <div className="app-benefit-card__icon"><s-icon type="globe" /></div>
           <h2>80+ languages</h2>
           <p>Generate natural alt text in the language your storefront and customers use.</p>
         </article>
+        */}
         <article className="app-benefit-card">
           <div className="app-benefit-card__icon"><s-icon type="bolt" /></div>
           <h2>Generate in bulk</h2>
