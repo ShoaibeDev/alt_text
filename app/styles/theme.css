@@ -1478,14 +1478,29 @@
 }
 
 .app-template-preview__box {
-  padding: 0.7rem 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.8rem;
   border: 1px solid #ded4f6;
   border-radius: 10px;
   background: #faf8ff;
 }
 
+.app-template-preview__thumb {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid #e2d8fb;
+  background: var(--color-white);
+}
+
 .app-template-preview__text {
   margin: 0;
+  flex: 1;
+  min-width: 0;
   font-size: 0.92rem;
   color: var(--color-black);
   line-height: 1.4;
@@ -1804,6 +1819,88 @@
   margin-top: 0.2rem;
   color: var(--color-muted);
   font-size: 0.84rem;
+}
+
+.app-generation-outcome {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.15rem 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: #faf8ff;
+  border: 1px solid #e5defb;
+}
+
+.app-generation-outcome__icon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--color-accent), #a855f7);
+  color: var(--color-white);
+}
+
+.app-generation-outcome__icon s-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.app-generation-outcome__title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--color-black);
+}
+
+.app-generation-outcome__copy {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+
+.app-generation-outcome__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  grid-column: 2;
+  margin-top: 0.35rem;
+}
+
+.app-generation-outcome__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--color-white);
+  border: 1px solid #e2d8fb;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-accent-dark);
+}
+
+.app-generation-outcome__chip s-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.app-generation-outcome__hint {
+  grid-column: 2;
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+
+.app-generation-outcome--warning {
+  background: #fffbf3;
+  border-color: #f3ddb4;
+}
+
+.app-generation-outcome--warning .app-generation-outcome__icon {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
 }
 
 .app-generation-result-banner {

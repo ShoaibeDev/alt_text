@@ -613,28 +613,50 @@ export default function ProductImages() {
               />
             ) : generateFetcher.data && "single" in generateFetcher.data ? (
               <>
-                <div className={`app-generation-result-banner${!generateFetcher.data.succeeded ? " app-generation-result-banner--warning" : ""}`}>
-                  {generateFetcher.data.succeeded ? "Alt text generated and saved." : generateFetcher.data.error ?? "Generation failed."}
+                <div className={`app-generation-outcome${generateFetcher.data.succeeded ? "" : " app-generation-outcome--warning"}`}>
+                  <span className="app-generation-outcome__icon" aria-hidden="true">
+                    <s-icon type={generateFetcher.data.succeeded ? "check-circle" : "alert-triangle"} />
+                  </span>
+                  <h3 className="app-generation-outcome__title">
+                    {generateFetcher.data.succeeded ? "Alt text saved" : "Generation didn’t finish"}
+                  </h3>
+                  <p className="app-generation-outcome__copy">
+                    {generateFetcher.data.succeeded
+                      ? generateFetcher.data.altText ?? "Your image has been updated in Shopify."
+                      : generateFetcher.data.error ?? "Something went wrong. Try again."}
+                  </p>
                 </div>
-                {generateFetcher.data.succeeded && generateFetcher.data.altText ? (
-                  <p className="app-generation-loading__copy">“{generateFetcher.data.altText}”</p>
-                ) : null}
                 <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
                   <s-button command="--hide" commandFor="generate-modal" variant="primary">Close</s-button>
                 </div>
               </>
             ) : (
               <>
-                <div className={`app-generation-result-banner${generateFetcher.data?.error ? " app-generation-result-banner--warning" : ""}`}>
-                  {generateFetcher.data?.error
-                    ?? `We're writing alt text for ${generateFetcher.data?.queued ?? 0} image${generateFetcher.data?.queued === 1 ? "" : "s"} — estimated ${estimateDurationLabel(generateFetcher.data?.queued ?? 0, generateMode)}.`}
-                </div>
-                {!generateFetcher.data?.error ? (
-                  <p className="app-generation-loading__copy">
-                    You can close this and keep working — the progress bar at the top of the page updates as each image is finished.
-                    {generateFetcher.data?.skipped ? ` ${generateFetcher.data.skipped} image${generateFetcher.data.skipped === 1 ? " was" : "s were"} skipped.` : ""}
+                <div className={`app-generation-outcome${generateFetcher.data?.error ? " app-generation-outcome--warning" : ""}`}>
+                  <span className="app-generation-outcome__icon" aria-hidden="true">
+                    <s-icon type={generateFetcher.data?.error ? "alert-triangle" : "wand"} />
+                  </span>
+                  <h3 className="app-generation-outcome__title">
+                    {generateFetcher.data?.error ? "Couldn’t start generating" : "Writing your alt text"}
+                  </h3>
+                  <p className="app-generation-outcome__copy">
+                    {generateFetcher.data?.error
+                      ?? `${generateFetcher.data?.queued ?? 0} image${generateFetcher.data?.queued === 1 ? "" : "s"} in progress`}
                   </p>
-                ) : null}
+                  {!generateFetcher.data?.error ? (
+                    <div className="app-generation-outcome__meta">
+                      <span className="app-generation-outcome__chip">{estimateDurationLabel(generateFetcher.data?.queued ?? 0, generateMode)}</span>
+                      {generateFetcher.data?.skipped ? (
+                        <span className="app-generation-outcome__chip">{generateFetcher.data.skipped} skipped</span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {!generateFetcher.data?.error ? (
+                    <p className="app-generation-outcome__hint">
+                      Close this and keep working — the progress bar at the top of the page updates as each image finishes.
+                    </p>
+                  ) : null}
+                </div>
                 <div className="app-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
                   <s-button command="--hide" commandFor="generate-modal" variant="primary">Close</s-button>
                 </div>
@@ -643,7 +665,7 @@ export default function ProductImages() {
           </div>
         ) : (
           <>
-        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="product" savedTemplates={savedTemplates} previewFields={previewImage ? { title: previewImage.productTitle, handle: previewImage.productHandle, vendor: previewImage.productVendor } : null} />
+        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="product" savedTemplates={savedTemplates} previewFields={previewImage ? { title: previewImage.productTitle, handle: previewImage.productHandle, vendor: previewImage.productVendor, imageUrl: previewImage.imageUrl } : null} />
         <div className="app-actions" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "0.75rem" }}>
           {batchBlocked ? <span className="app-batch-blocked-note">A batch is already running — wait for it to finish.</span> : null}
           <s-button variant="primary" disabled={batchBlocked} onClick={runGenerate}>Generate</s-button>

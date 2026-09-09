@@ -4,6 +4,7 @@ export type PreviewFields = {
   title?: string | null;
   handle?: string | null;
   vendor?: string | null;
+  imageUrl?: string | null;
 };
 
 /**
@@ -50,10 +51,15 @@ export function TemplatePreview({ template, fields }: { template: string; fields
   return (
     <div className="app-template-preview">
       <span className="app-template-preview__label">Preview for “{fields.title?.trim() || "your product"}”</span>
-      <p className="app-template-preview__text app-template-preview__box">
-        {shown}
-        <span className={`app-template-preview__caret${typing ? " app-template-preview__caret--typing" : ""}`} aria-hidden="true" />
-      </p>
+      <div className="app-template-preview__box">
+        {fields.imageUrl ? (
+          <img className="app-template-preview__thumb" src={fields.imageUrl} alt="" width={32} height={32} />
+        ) : null}
+        <p className="app-template-preview__text">
+          {shown}
+          <span className={`app-template-preview__caret${typing ? " app-template-preview__caret--typing" : ""}`} aria-hidden="true" />
+        </p>
+      </div>
     </div>
   );
 }
