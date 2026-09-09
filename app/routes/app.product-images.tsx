@@ -10,6 +10,7 @@ import { Pagination } from "../components/Pagination";
 import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState } from "../components/EmptyState";
 import { GenerateModePicker } from "../components/GenerateModePicker";
+import { GenerationAnimation } from "../components/GenerationAnimation";
 import { JobProgress } from "../components/JobProgress";
 import { ResyncOptions } from "../components/ResyncOptions";
 import { useToast } from "../components/Toast";
@@ -578,17 +579,10 @@ export default function ProductImages() {
         {generationSubmitted ? (
           <div className="app-generation-results">
             {isGenerating ? (
-              <div className="app-generation-loading">
-                <span className="app-generation-loading__spinner" aria-hidden="true" />
-                <div>
-                  <p className="app-generation-loading__title">Generating alt text…</p>
-                  <p className="app-generation-loading__copy">
-                    {pendingGenerateIds.length === 1
-                      ? "The AI is reviewing your image. This only takes a moment."
-                      : `Preparing ${pendingGenerateIds.length} images — estimated ${estimateDurationLabel(pendingGenerateIds.length, generateMode)}.`}
-                  </p>
-                </div>
-              </div>
+              <GenerationAnimation
+                count={pendingGenerateIds.length}
+                estimate={pendingGenerateIds.length > 1 ? estimateDurationLabel(pendingGenerateIds.length, generateMode) : undefined}
+              />
             ) : generateFetcher.data && "single" in generateFetcher.data ? (
               <>
                 <div className={`app-generation-result-banner${!generateFetcher.data.succeeded ? " app-generation-result-banner--warning" : ""}`}>
