@@ -17,6 +17,8 @@ export function generateTemplateAltText(input: {
   productTitle?: string | null;
   productHandle?: string | null;
   productVendor?: string | null;
+  variantLabel?: string | null;
+  position?: number | null;
   targetKeywords?: string | null;
   template?: string | null;
 }): { altText: string } {
@@ -26,6 +28,9 @@ export function generateTemplateAltText(input: {
       .replaceAll("{{title}}", input.productTitle?.trim() || "")
       .replaceAll("{{handle}}", input.productHandle?.trim() || "")
       .replaceAll("{{vendor}}", input.productVendor?.trim() || "")
+      .replaceAll("{{variant}}", input.variantLabel?.trim() || "")
+      // The first image is the main shot, so only extra images get "view N".
+      .replaceAll("{{position}}", input.position && input.position > 1 ? `view ${input.position}` : "")
       .replace(/\s+/g, " ")
       .replace(/(?:\s*—\s*){2,}/g, " — ")
       .replace(/^\s*—\s*|\s*—\s*$/g, "")

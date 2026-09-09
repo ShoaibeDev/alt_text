@@ -86,6 +86,8 @@ model ProductImage {
   productVendor    String?
   imageUrl         String   @db.Text
   altText          String?  @db.Text
+  variantLabel     String?  // option values shared by every variant using this image, e.g. "Red"
+  position         Int      @default(1) // 1-based order of the image within its product
   status           String   @default("not_generated") // not_generated | processing | completed | failed
   updatedAt        DateTime @updatedAt
 

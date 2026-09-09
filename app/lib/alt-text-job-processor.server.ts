@@ -140,6 +140,8 @@ export async function processAltTextJob(
     let productTitle: string | null;
     let productHandle: string | null = null;
     let productVendor: string | null = null;
+    let variantLabel: string | null = null;
+    let position: number | null = null;
     let shopifyProductId: string | null = null;
     let shopifyFileId: string;
 
@@ -153,6 +155,8 @@ export async function processAltTextJob(
       productTitle = image.productTitle;
       productHandle = image.productHandle;
       productVendor = image.productVendor;
+      variantLabel = image.variantLabel;
+      position = image.position;
       shopifyProductId = image.shopifyProductId;
       shopifyFileId = image.shopifyImageId;
     } else {
@@ -174,6 +178,8 @@ export async function processAltTextJob(
         productTitle,
         productHandle,
         productVendor,
+        variantLabel,
+        position,
         targetKeywords: settings.targetKeywords,
         template: task.generationTemplate,
       });

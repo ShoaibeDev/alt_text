@@ -113,6 +113,8 @@ async function generateForImage(shop: string, imageId: string, mode: "ai" | "tem
       productTitle: image.productTitle,
       productHandle: image.productHandle,
       productVendor: image.productVendor,
+      variantLabel: image.variantLabel,
+      position: image.position,
       targetKeywords: settings.targetKeywords,
       template,
     });
@@ -665,7 +667,7 @@ export default function ProductImages() {
           </div>
         ) : (
           <>
-        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="product" savedTemplates={savedTemplates} previewFields={previewImage ? { title: previewImage.productTitle, handle: previewImage.productHandle, vendor: previewImage.productVendor, imageUrl: previewImage.imageUrl } : null} />
+        <GenerateModePicker mode={generateMode} onModeChange={setGenerateMode} selectedCount={pendingGenerateIds.length} canGenerateAi={canGenerateAi} outOfCredits={outOfCredits} template={altTemplate} onTemplateChange={setAltTemplate} kind="product" savedTemplates={savedTemplates} previewFields={previewImage ? { title: previewImage.productTitle, handle: previewImage.productHandle, vendor: previewImage.productVendor, variantLabel: previewImage.variantLabel, position: previewImage.position, imageUrl: previewImage.imageUrl } : null} />
         <div className="app-actions" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "0.75rem" }}>
           {batchBlocked ? <span className="app-batch-blocked-note">A batch is already running — wait for it to finish.</span> : null}
           <s-button variant="primary" disabled={batchBlocked} onClick={runGenerate}>Generate</s-button>

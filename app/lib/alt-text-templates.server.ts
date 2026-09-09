@@ -9,6 +9,8 @@ const STARTER_TEMPLATES = [
   { name: "Product by brand", body: "{{title}} by {{vendor}}" },
   { name: "Photo description", body: "Photo of {{title}}" },
   { name: "SEO detailed", body: "{{title}} — {{vendor}} product photo" },
+  { name: "Variant aware", body: "{{title}} {{variant}} — {{vendor}}" },
+  { name: "Variant and view", body: "{{title}} {{variant}} {{position}}" },
 ];
 
 /** The first seed set: three near-identical title/vendor/handle variants. */

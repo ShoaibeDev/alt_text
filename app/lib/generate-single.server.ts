@@ -41,6 +41,8 @@ export async function generateSingleAltText(input: {
   let shopifyProductId = "";
   let shopifyFileId: string;
   let status: string;
+  let variantLabel: string | null = null;
+  let position: number | null = null;
 
   if (imageType === "product") {
     const image = await prisma.productImage.findFirst({ where: { id: imageId, shop } });
@@ -51,6 +53,8 @@ export async function generateSingleAltText(input: {
     vendor = image.productVendor;
     shopifyProductId = image.shopifyProductId;
     shopifyFileId = image.shopifyImageId;
+    variantLabel = image.variantLabel;
+    position = image.position;
   } else {
     const image = await prisma.otherImage.findFirst({ where: { id: imageId, shop } });
     if (!image) return failure("The selected image no longer exists.");
@@ -69,6 +73,8 @@ export async function generateSingleAltText(input: {
       productTitle: title,
       productHandle: handle,
       productVendor: vendor,
+      variantLabel,
+      position,
       targetKeywords: settings.targetKeywords,
       template,
     }).altText;

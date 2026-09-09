@@ -140,6 +140,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           productTitle: row.productTitle,
           productHandle: row.productHandle,
           productVendor: row.productVendor,
+          variantLabel: row.variantLabel,
+          position: row.position,
           targetKeywords: settings.targetKeywords,
         });
 

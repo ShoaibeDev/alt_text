@@ -51,6 +51,12 @@ const PRODUCT_IMAGES_QUERY = `#graphql
               }
             }
           }
+          variants(first: 100) {
+            nodes {
+              selectedOptions { name value }
+              media(first: 10) { nodes { id } }
+            }
+          }
         }
       }
     }
@@ -81,7 +87,43 @@ type RawProductNode = {
   status: string;
   vendor?: string | null;
   media: { edges: { node: { id?: string; alt?: string | null; image?: { url: string } | null } }[] };
+  variants?: {
+    nodes?: {
+      selectedOptions?: { name: string; value: string }[];
+      media?: { nodes?: { id?: string }[] };
+    }[];
+  };
 };
+
+/**
+ * Labels each media with the option values shared by every variant using it.
+ * A photo on Red/S, Red/M and Red/L becomes "Red"; a photo used by variants of
+ * different colours gets no label, since nothing distinguishes it.
+ */
+function variantLabelsByMediaId(product: RawProductNode): Map<string, string> {
+  const optionsPerMedia = new Map<string, { name: string; value: string }[][]>();
+
+  for (const variant of product.variants?.nodes ?? []) {
+    const options = variant.selectedOptions ?? [];
+    if (options.length === 0) continue;
+    for (const media of variant.media?.nodes ?? []) {
+      if (!media.id) continue;
+      const list = optionsPerMedia.get(media.id) ?? [];
+      list.push(options);
+      optionsPerMedia.set(media.id, list);
+    }
+  }
+
+  const labels = new Map<string, string>();
+  for (const [mediaId, variantOptions] of optionsPerMedia) {
+    const [first, ...rest] = variantOptions;
+    const shared = first.filter((option) =>
+      rest.every((other) => other.some((o) => o.name === option.name && o.value === option.value)),
+    );
+    if (shared.length > 0) labels.set(mediaId, shared.map((option) => option.value).join(" "));
+  }
+  return labels;
+}
 
 export async function syncProductImages(
   admin: AdminClient,
@@ -109,9 +151,13 @@ export async function syncProductImages(
     const edges = data?.products?.edges ?? [];
     for (const edge of edges) {
       const product = edge.node;
+      const variantLabels = variantLabelsByMediaId(product);
+      let position = 0;
       for (const imageEdge of product.media.edges) {
         const image = imageEdge.node;
         if (!image.id || !image.image?.url) continue;
+        position += 1;
+        const variantLabel = variantLabels.get(image.id) ?? null;
         await prisma.productImage.upsert({
           where: { shop_shopifyImageId: { shop, shopifyImageId: image.id } },
           create: {
@@ -124,6 +170,8 @@ export async function syncProductImages(
             productVendor: product.vendor ?? null,
             imageUrl: image.image.url,
             altText: image.alt ?? null,
+            variantLabel,
+            position,
             status: image.alt ? "completed" : "not_generated",
           },
           update: {
@@ -132,6 +180,8 @@ export async function syncProductImages(
             productStatus: product.status,
             productVendor: product.vendor ?? null,
             imageUrl: image.image.url,
+            variantLabel,
+            position,
             // Shopify can briefly return the old empty alt value immediately
             // after an update. Do not wipe a locally completed/in-progress
             // generation during that eventual-consistency window.

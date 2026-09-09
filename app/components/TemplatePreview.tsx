@@ -4,6 +4,8 @@ export type PreviewFields = {
   title?: string | null;
   handle?: string | null;
   vendor?: string | null;
+  variantLabel?: string | null;
+  position?: number | null;
   imageUrl?: string | null;
 };
 
@@ -17,6 +19,8 @@ export function renderTemplate(template: string, fields: PreviewFields): string 
     .replaceAll("{{title}}", fields.title?.trim() || "")
     .replaceAll("{{handle}}", fields.handle?.trim() || "")
     .replaceAll("{{vendor}}", fields.vendor?.trim() || "")
+    .replaceAll("{{variant}}", fields.variantLabel?.trim() || "")
+    .replaceAll("{{position}}", fields.position && fields.position > 1 ? `view ${fields.position}` : "")
     .replace(/\s+/g, " ")
     .replace(/(?:\s*—\s*){2,}/g, " — ")
     .replace(/^\s*—\s*|\s*—\s*$/g, "")
