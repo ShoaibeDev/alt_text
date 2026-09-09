@@ -1132,7 +1132,9 @@
 
 .app-generate-modes {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* auto-fit keeps the single (template-only) card full width while the app
+     runs the manual flow, and restores two columns when AI is re-enabled. */
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
 }
 

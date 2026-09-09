@@ -292,7 +292,9 @@ export default function ProductImages() {
   const editFetcher = useFetcher<{ succeeded: boolean }>();
   const [resyncStatus, setResyncStatus] = useState<"active" | "draft" | "all">("active");
   const [pendingGenerateIds, setPendingGenerateIds] = useState<string[]>([]);
-  const [generateMode, setGenerateMode] = useState<"ai" | "template">(canGenerateAi ? "ai" : "template");
+  // Manual (template) flow only for now — restore `canGenerateAi ? "ai" : "template"`
+  // together with the AI option in GenerateModePicker to re-enable AI generation.
+  const [generateMode, setGenerateMode] = useState<"ai" | "template">("template");
   const [altTemplate, setAltTemplate] = useState("{{title}} — {{vendor}}");
   const [generationSubmitted, setGenerationSubmitted] = useState(false);
 

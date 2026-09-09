@@ -53,6 +53,7 @@ export function canUseBrandVoice(planTier: string): boolean {
   return planTier === "growth" || planTier === "scale";
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept so the plan gate can be restored
 export function canUseCustomAi(_planTier: string): boolean {
   // Connecting a merchant's own AI provider key is available on every plan.
   return true;

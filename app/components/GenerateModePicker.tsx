@@ -1,3 +1,7 @@
+/* eslint-disable @typescript-eslint/no-unused-vars --
+   canGenerateAi/outOfCredits are only read by the commented-out AI option below.
+   Keep them so re-enabling AI generation is a one-block change. */
+
 type GenerateModePickerProps = {
   mode: "ai" | "template";
   onModeChange: (mode: "ai" | "template") => void;
@@ -41,6 +45,7 @@ export function GenerateModePicker({
       </div>
 
       <div className="app-generate-modes">
+        {/* AI generation — hidden while the app runs the manual (template) flow.
         <button
           type="button"
           className={`app-generate-mode${mode === "ai" ? " app-generate-mode--selected" : ""}`}
@@ -51,6 +56,7 @@ export function GenerateModePicker({
           <span className="app-generate-mode__top"><span className="app-generate-mode__icon">✦</span><strong>AI generation</strong><span className="app-generate-mode__check">{mode === "ai" ? "✓" : ""}</span></span>
           <span className="app-generate-mode__detail">{!canGenerateAi ? "Add your AI key in Settings to enable AI generation" : outOfCredits ? "No credits available" : "Best quality — uses vision AI to describe each image"}</span>
         </button>
+        */}
         <button
           type="button"
           className={`app-generate-mode${mode === "template" ? " app-generate-mode--selected" : ""}`}

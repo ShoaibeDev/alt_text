@@ -1,3 +1,7 @@
+/* eslint-disable @typescript-eslint/no-unused-vars --
+   The AI connection panel is commented out while the app runs the manual
+   (template) flow. Its helpers stay so restoring it is a one-block change. */
+
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { useEffect, useState } from "react";
 import { Form, useActionData, useFetcher, useLoaderData, useNavigation } from "react-router";
@@ -413,6 +417,7 @@ export default function Settings() {
               <s-icon type="bolt" />
               Automation
             </button>
+            {/* AI connection — hidden while the app runs the manual (template) flow.
             <button
               type="button"
               className={`app-settings-nav__item${activeTab === "ai" ? " app-settings-nav__item--active" : ""}`}
@@ -421,6 +426,7 @@ export default function Settings() {
               <s-icon type="key" />
               AI connection
             </button>
+            */}
             <button
               type="button"
               className={`app-settings-nav__item${activeTab === "sync" ? " app-settings-nav__item--active" : ""}`}
@@ -692,7 +698,10 @@ export default function Settings() {
                 </div>
               </Card>
             </Form>
-          ) : (
+          ) : null}
+          {/* AI connection panel — disabled while the app runs the manual (template)
+              flow. Restore this branch (and its nav item above) to re-enable it.
+          {activeTab === "ai" ? (
             <Form method="post">
               <Card>
                 <div className="app-settings-card-header">
@@ -785,7 +794,8 @@ export default function Settings() {
                 </div>
               </Card>
             </Form>
-          )}
+          ) : null}
+          */}
         </div>
       </div>
     </s-page>
