@@ -1,5 +1,5 @@
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFetcher, useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
 import { boundary } from "@shopify/shopify-app-react-router/server";
@@ -10,6 +10,7 @@ import { Pagination } from "../components/Pagination";
 import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState } from "../components/EmptyState";
 import { GenerateModePicker } from "../components/GenerateModePicker";
+import { CelebrationOverlay } from "../components/CelebrationOverlay";
 import { GenerationAnimation } from "../components/GenerationAnimation";
 import { JobProgress } from "../components/JobProgress";
 import { ResyncOptions } from "../components/ResyncOptions";
@@ -307,6 +308,26 @@ export default function ProductImages() {
   const batchRunning = activeJob !== null;
   // Single images still generate inline during a batch; only new batches wait.
   const batchBlocked = batchRunning && pendingGenerateIds.length > 1;
+  const [celebration, setCelebration] = useState<string | null>(null);
+  const previousJob = useRef(activeJob);
+
+  // A single image finishes inside the request: close the dialog and celebrate.
+  useEffect(() => {
+    const result = generateFetcher.data;
+    if (generateFetcher.state !== "idle" || !result || !("single" in result) || !result.succeeded) return;
+    document.getElementById("close-generate-modal")?.click();
+    setGenerationSubmitted(false);
+    setCelebration("1 image updated.");
+  }, [generateFetcher.state, generateFetcher.data]);
+
+  // A batch finishes in the background: celebrate when the job disappears.
+  useEffect(() => {
+    const finished = previousJob.current;
+    if (finished && !activeJob) {
+      setCelebration(`${finished.succeeded} of ${finished.total} images updated.`);
+    }
+    previousJob.current = activeJob;
+  }, [activeJob]);
   const outOfCredits = billing.creditBalance <= 0;
   const isSyncing = syncFetcher.state !== "idle";
   const isGenerating = generateFetcher.state !== "idle";
@@ -623,6 +644,15 @@ export default function ProductImages() {
           </>
         )}
       </s-modal>
+
+      {/* Lets the success effects dismiss the dialog through Polaris' command API. */}
+      <div hidden>
+        <s-button id="close-generate-modal" command="--hide" commandFor="generate-modal">Close</s-button>
+      </div>
+
+      {celebration ? (
+        <CelebrationOverlay message={celebration} onDone={() => setCelebration(null)} />
+      ) : null}
     </s-page>
   );
 }
